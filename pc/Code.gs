@@ -62,6 +62,8 @@ function doPost(e) {
     var c = gh(base + '/git/commits', 'post', {message: 'Файлы с рабочего ПК: ' + files.length + ' шт.', tree: nt.sha, parents: []});
     if (ref) gh(base + '/git/refs/heads/' + branch, 'patch', {sha: c.sha, force: true});
     else gh(base + '/git/refs', 'post', {ref: 'refs/heads/' + branch, sha: c.sha});
+    // сразу запустить сборку (нужно право токена Actions: Read and write; если его нет, сборка стартует по расписанию в течение 15 минут)
+    try { gh(base + '/actions/workflows/build.yml/dispatches', 'post', {ref: 'main'}); } catch (x) {}
     return out({ok: true, files: files.length, commit: c.sha});
   } catch (err) {
     return out({ok: false, error: String(err)});

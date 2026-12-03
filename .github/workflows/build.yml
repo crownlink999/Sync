@@ -1,7 +1,7 @@
 name: build
 on:
-  push:
-    branches: [inbox]
+  schedule:
+    - cron: '*/15 * * * *'
   workflow_dispatch:
 concurrency:
   group: build
@@ -15,15 +15,29 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: {ref: main, path: site}
-      - uses: actions/checkout@v4
-        with: {ref: inbox, path: inbox}
-      - uses: actions/setup-python@v5
-        with: {python-version: '3.12'}
-      - run: pip install openpyxl
-      - name: build
+      - name: inbox
+        id: inbox
         working-directory: site
+        run: |
+          if ! git fetch --depth=1 origin inbox; then echo "no inbox branch yet"; echo "go=0" >> "$GITHUB_OUTPUT"; exit 0; fi
+          SHA=$(git rev-parse FETCH_HEAD)
+          PREV=$(python3 -c "import json;print(json.load(open('version.json')).get('inbox',''))" 2>/dev/null || true)
+          if [ "$SHA" = "$PREV" ] && [ "${{ github.event_name }}" != "workflow_dispatch" ]; then echo "inbox unchanged"; echo "go=0" >> "$GITHUB_OUTPUT"; exit 0; fi
+          mkdir -p ../inbox && git archive FETCH_HEAD | tar -x -C ../inbox
+          echo "go=1" >> "$GITHUB_OUTPUT"; echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-python@v5
+        if: steps.inbox.outputs.go == '1'
+        with: {python-version: '3.12'}
+      - if: steps.inbox.outputs.go == '1'
+        run: pip install openpyxl
+      - name: build
+        if: steps.inbox.outputs.go == '1'
+        working-directory: site
+        env:
+          INBOX_SHA: ${{ steps.inbox.outputs.sha }}
         run: python3 tools/build_all.py ../inbox/input .
       - name: commit
+        if: steps.inbox.outputs.go == '1'
         working-directory: site
         run: |
           git config user.name "svodki-bot"
@@ -34,7 +48,7 @@ jobs:
           git pull --rebase origin main
           git push origin HEAD:main
       - name: pages
-        if: success()
+        if: steps.inbox.outputs.go == '1'
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh api -X POST repos/${{ github.repository }}/pages/builds || true

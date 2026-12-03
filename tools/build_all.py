@@ -134,6 +134,6 @@ else:
     warns.append('нет файла Well Status - вкладка «Скважины» показывает прежние данные')
 
 now = dt.datetime.now(TZ)
-json.dump({'built': now.strftime('%Y-%m-%d %H:%M'), 'src': src, 'warn': warns}, open(vp, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+json.dump({'built': now.strftime('%Y-%m-%d %H:%M'), 'inbox': os.environ.get('INBOX_SHA', ''), 'src': src, 'warn': warns}, open(vp, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
 shutil.rmtree(tmp, ignore_errors=True)
 log('предупреждения:', warns or 'нет')
