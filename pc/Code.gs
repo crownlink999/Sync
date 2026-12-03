@@ -87,3 +87,19 @@ function gh(url, method, payload, allow404) {
   return JSON.parse(r.getContentText());
 }
 function out(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
+
+// Проверка токена прямо в редакторе Apps Script: выберите функцию testToken вверху, нажмите «Выполнить», смотрите «Журнал выполнения».
+function testToken() {
+  var p = PropertiesService.getScriptProperties();
+  var t = String(p.getProperty('GH_TOKEN') || '');
+  var repo = p.getProperty('REPO') || 'crownlink999/Sync';
+  Logger.log('GH_TOKEN: ' + (t ? 'есть, длина ' + t.length + ', начало "' + t.slice(0, 7) + '", пробелы/переводы строки по краям: ' + (t !== t.trim()) : 'НЕ ЗАДАН (проверьте имя свойства: ровно GH_TOKEN)'));
+  Logger.log('KEY: ' + (p.getProperty('KEY') ? 'есть' : 'НЕ ЗАДАН') + ', REPO: ' + repo + ', BRANCH: ' + (p.getProperty('BRANCH') || 'inbox'));
+  var r = UrlFetchApp.fetch('https://api.github.com/repos/' + repo, {muteHttpExceptions: true, headers: {Authorization: 'Bearer ' + t.trim(), Accept: 'application/vnd.github+json'}});
+  var code = r.getResponseCode();
+  Logger.log('GitHub ответил: ' + code);
+  if (code === 200) { var j = JSON.parse(r.getContentText()); Logger.log('Репозиторий виден: ' + j.full_name + ', право записи: ' + (j.permissions ? j.permissions.push : 'неизвестно')); }
+  else if (code === 401) Logger.log('401: токен недействителен (отозван, истёк, обрезан при копировании). Создайте новый и вставьте в GH_TOKEN.');
+  else if (code === 404) Logger.log('404: токен рабочий, но у него нет доступа к репозиторию ' + repo + ' (добавьте Sync в токен) или неверное имя REPO.');
+  else Logger.log(r.getContentText().slice(0, 300));
+}

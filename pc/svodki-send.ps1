@@ -18,9 +18,9 @@ function Post($url, $key, $item) {
         try {
             $r = Invoke-RestMethod -Uri $url -Method Post -Body $bytes -ContentType 'application/json; charset=utf-8' -TimeoutSec 600
             if ($r.ok) { return }
-            throw ('server: ' + $r.error)
+            $e = New-Object System.Exception ('server: ' + $r.error); $e.Data['perm'] = $true; throw $e
         }
-        catch { if ($try -eq 3) { throw }; Start-Sleep -Seconds (5 * $try) }
+        catch { if ($_.Exception.Data['perm'] -or $try -eq 3) { throw }; Start-Sleep -Seconds (5 * $try) }
     }
 }
 
@@ -55,4 +55,4 @@ try {
     if (-not $names.Count) { Log 'send: nothing new'; exit 0 }
     Log ('send: OK, files=' + $names.Count + ' (' + ($names -join '; ') + ')')
 }
-catch { Log ('SEND ERROR: ' + $_.Exception.Message); exit 1 }
+catch { Log ('SEND ERROR: ' + $_.Exception.Message); if ($_.Exception.Message -match '401') { Log 'HINT: GitHub rejected the token. Fix GH_TOKEN in Apps Script (run testToken there).' }; exit 1 }
