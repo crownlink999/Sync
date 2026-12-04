@@ -161,6 +161,127 @@ def find_month_rows(ws, col, names):
     return res
 
 
+# ---------- посуточные данные по каждой установке (листы СПГУ, МПГУ, ППГ файла 8) ----------
+def _pkey(l):
+    l = re.sub(r'\s+', '', str(l or '')).lower()
+    if l.startswith('выработка'): return 's'
+    if l.startswith('сухость'): return 'd'
+    if l[:3] in ('tпа', 'тпа'): return 't'
+    if l[:4] in ('ргаз', 'pгаз'): return 'pg'
+    if l[:4] in ('ркол', 'pкол'): return 'pk'
+    if l.startswith(('pкотл', 'ркотл')): return 'pb'
+    if l.startswith('отраб'): return 'h'
+    if l.startswith('сбросн'): return 'w'
+    return None
+
+
+def parse_units(wb8, month, day, year):
+    """-> список установок: {id, kind, no, where, m:{месяц:{s,d,h,(t,pg,pk,w)}}}. Будущие дни текущего месяца отрезаны."""
+    import calendar
+    out = {}
+    specs = [('СПГУ', 'СПГУ-18тн', lambda a: 'СПГУ' in a), ('МПГУ', 'МПГУ-11тн', lambda a: 'МПГУ' in a),
+             ('ППГ', 'МПГУ-23т', lambda a: 'МПГУ' in a and '23' in a)]
+    for sh, kind, ok in specs:
+        if sh not in wb8.sheetnames:
+            continue
+        ws = wb8[sh]
+        label = None
+        ctx = None
+        for r in ws.iter_rows(min_row=1, max_col=36, values_only=True):
+            a = r[0]
+            if isinstance(a, str) and a.strip():
+                label = re.sub(r'\s+', ' ', a.strip())
+            pk = _pkey(r[2])
+            mo = r[3]
+            if pk is None or not isinstance(mo, (int, float)) or not 1 <= int(mo) <= 12:
+                continue
+            mo = int(mo)
+            if pk == 's':
+                if not label or not ok(label) or mo > month:
+                    ctx = None
+                    continue
+                mm = re.search(r'№\s*(\d+)', label)
+                if not mm:
+                    ctx = None
+                    continue
+                no = int(mm.group(1))
+                uid = '%s №%d' % (kind, no)
+                u = out.setdefault(uid, {'id': uid, 'kind': kind, 'no': no, 'where': None, 'm': {}})
+                wh = re.search(r'ППГ-?\s*(\d)', label)
+                if wh and mo == month:
+                    u['where'] = 'ППГ-' + wh.group(1)
+                ctx = (u, mo)
+            elif ctx is None or ctx[1] != mo:
+                continue
+            u, mo = ctx
+            nd = calendar.monthrange(year, mo)[1]
+            n = day if mo == month else nd
+            vals = []
+            for v in r[4:4 + n]:
+                vals.append(round(float(v), 1) if isinstance(v, (int, float)) and not isinstance(v, bool) else None)
+            u['m'].setdefault(str(mo), {})[pk] = vals
+    res = sorted(out.values(), key=lambda x: (x['kind'], x['no']))
+    keep_full = {'s', 'd', 'h'}
+    for u in res:
+        for mo, blk in list(u['m'].items()):
+            for k in list(blk):
+                if k not in keep_full and int(mo) < month - 1:
+                    del blk[k]
+    return res
+
+
+def unit_status(u, month, day):
+    """состояние на последний день, серия «с какого дня», недодано пара. Типовая выработка = медиана рабочих дней за 30 суток."""
+    import statistics
+    seq = []   # (месяц, день, s, h, d) в хронологии
+    for mo in sorted(u['m'], key=int):
+        b = u['m'][mo]
+        for i, sv in enumerate(b.get('s', [])):
+            seq.append((int(mo), i + 1, sv, (b.get('h') or [None] * 40)[i] if i < len(b.get('h') or []) else None,
+                        (b.get('d') or [None] * 40)[i] if i < len(b.get('d') or []) else None))
+    if not seq:
+        return None
+    last = seq[-1]
+    run30 = [x[2] for x in seq[-31:-1] if x[2] and x[2] > 0]
+    ref = statistics.median(run30) if run30 else (last[2] or 0)
+    # типовая не должна быть занижена длинным простоем: берём 85-й перцентиль рабочих дней за 90 суток
+    run90 = sorted(x[2] for x in seq[-91:] if x[2] and x[2] > 0)
+    if run90:
+        p85 = run90[min(len(run90) - 1, int(len(run90) * 0.85))]
+        ref = max(ref, p85 * 0.97)
+    s = last[2] or 0
+    stopped = s <= 0 or (last[3] is not None and last[3] <= 0 and s <= 0)
+    st = 'stop' if stopped else ('low' if ref and s < ref * 0.95 else 'ok')
+    # серия
+    streak = 0
+    for x in reversed(seq):
+        v = x[2] or 0
+        cond = (v <= 0) if st == 'stop' else (v < ref * 0.95 and v > 0)
+        if st == 'ok' or not cond:
+            break
+        streak += 1
+    since = None
+    if streak:
+        x = seq[-streak]
+        since = '%04d-%02d-%02d' % (u.get('_year', 2026), x[0], x[1])
+    # последний рабочий день (для stop)
+    lastrun = None
+    for x in reversed(seq):
+        if (x[2] or 0) > 0:
+            lastrun = x
+            break
+    # недодано пара за текущий месяц
+    cur = u['m'].get(str(month), {}).get('s', [])
+    lost_m = sum(max(0, ref - (v or 0)) for v in cur) if ref else 0
+    zero_days_m = sum(1 for v in cur if not v)
+    low_days_m = sum(1 for v in cur if v and ref and v < ref * 0.95)
+    dry_last = last[4]
+    dry30 = [x[4] for x in seq[-14:] if x[4]]
+    return {'status': st, 'steam': s, 'ref': round(ref), 'hours': last[3], 'dry': dry_last, 'dry14': round(sum(dry30) / len(dry30), 1) if dry30 else None,
+            'streak': streak, 'since': since, 'lastRun': (lastrun[2] if lastrun else None),
+            'loss': round(max(0, ref - s)), 'lostMonth': round(lost_m), 'zeroDaysMonth': zero_days_m, 'lowDaysMonth': low_days_m}
+
+
 def main():
     # usage: build_data.py <8.xlsx> <9.xlsx> [<план-год.xlsx>|-] [out=data.json]
     f8, f9 = sys.argv[1:3]
@@ -565,6 +686,16 @@ def main():
                        'dry': u['dry'], 'why': why, 'since': since, 'est': est, 'days': days})
     today['unitIssues'] = issues
     D['liq'] = parse_liq(wb8['Qж.'], month, day) if 'Qж.' in wb8.sheetnames else {}
+    units8 = parse_units(wb8, month, day, d.year)
+    for u8 in units8:
+        u8['_year'] = d.year
+        u8['st'] = unit_status(u8, month, day)
+        u8.pop('_year', None)
+        wr = reas.get(('СПГУ' if u8['kind'].startswith('СПГУ') else 'МПГУ', u8['no']))
+        if wr:
+            u8['why'] = wr
+            u8['whyDate'] = dkey
+    D['units'] = units8
     today['ppg3'] = {'steam': num(ms['B4'].value), 'mtd': num(ms['C4'].value), 'volga': num(ms['B5'].value), 'volgaMtd': num(ms['C5'].value), 'pressure': num(ms['B6'].value)}
     today['ppgSpguTotals'] = {'mpgu': num(ms['G30'].value), 'mpgu23': num(ms['G63'].value), 'spgu': num(ms['G168'].value), 'collPPG': num(ms['G169'].value)}
     last_p = os.path.join(os.path.dirname(PLAN_FILE), 'today_last.json')
