@@ -313,9 +313,12 @@ const TABS=[
 ];
 function buildNav(){ $('#nav .in').innerHTML=TABS.map(t=>`<button data-t="${t[0]}"><svg viewBox="0 0 24 24">${t[2]}</svg>${t[1]}</button>`).join('');
   $('#nav').addEventListener('click',e=>{const b=e.target.closest('button'); if(b){S.tab=b.dataset.t; render(true);} }); }
+function staleNote(){ const t=D.today; if(!t||!t.stale||!['home','idle','ppd','steam','more'].includes(S.tab)) return '';
+  const f=s=>{const [y,m,d]=s.split('-');return `${+d} ${MG[+m-1]}`};
+  return `<div class="card" style="border-color:#f0d9a2;background:var(--warnbg);margin-top:0"><b>Рапорт №9 за ${f(t.blankDate)} пока не заполнен</b><div class="sub">В файле одни нули. Данные рапорта (пар, фонд, простои, КРС) показаны за ${f(t.stale)} — последний заполненный. Показатели по сводке №8 актуальны.</div></div>`; }
 function render(top){ document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===S.tab));
   const dd=D.meta.day; $('#dLbl').textContent=`${S.day} ${MG[curM()-1]}`; $('#dPrev').disabled=S.day<=1; $('#dNext').disabled=S.day>=dd;
-  const fn={home:vHome,oil:vOil,idle:vIdle,ppd:vPpd,steam:vSteam,liq:vLiq,wells:vWells,more:vMore}[S.tab]; $('#view').innerHTML=fn(); bindCharts($('#view')); bindView(); if(S.tab==='wells'&&WS) bindWells();
+  const fn={home:vHome,oil:vOil,idle:vIdle,ppd:vPpd,steam:vSteam,liq:vLiq,wells:vWells,more:vMore}[S.tab]; $('#view').innerHTML=staleNote()+fn(); bindCharts($('#view')); bindView(); if(S.tab==='wells'&&WS) bindWells();
   if(top) window.scrollTo({top:0}); }
 
 /* ======================= ГЛАВНАЯ ======================= */
@@ -613,7 +616,7 @@ function steamIssues(){
       <div class="s">${stp?`не вырабатывает пар${x.since?` с ${x.est?'≈':''}${dfmt(x.since)}${x.est?' (оценка по падению суммарной закачки группы)':''}`:''}`:`типовое для ${x.kind}: ${fmt(x.ref)} т/сут · недодано ${fmt(x.loss)} т/сут`}</div>
       <div class="why"><span>Причина:</span> ${x.why?esc(x.why):'<i>в рапорте не указана</i>'}</div></div></div>`; };
   return `<div class="card" style="border-color:${stop.length?'#f2b9b0':'var(--line)'}"><h3>Остановки и недовыработка пара</h3>
-   <div class="sub">на ${D.meta.day} ${MG[curM()-1]} · потеря относительно типовой выработки ${fmt(loss)} т/сут${dp?` (${fmt(loss/dp*100,1)}% суточного плана)`:''}</div>
+   <div class="sub">${D.today.stale?`по рапорту от ${dfmt(D.today.stale)} (последний заполненный) · срок остановки отсчитан на эту дату`:`на ${D.meta.day} ${MG[curM()-1]}`} · потеря относительно типовой выработки ${fmt(loss)} т/сут${dp?` (${fmt(loss/dp*100,1)}% суточного плана)`:''}</div>
    <div style="margin-top:10px">${stop.concat(grp(low)).map(row).join('')||'<div class="al g"><div class="ic">✓</div><div>Все установки работают в типовом режиме</div></div>'}</div>
    ${rec.length?`<div class="rec"><h4>Выводы и рекомендации</h4>${rec.map(t=>`<div class="rc"><span>→</span><div>${t}</div></div>`).join('')}</div>`:''}</div>`;
 }

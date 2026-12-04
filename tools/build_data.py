@@ -500,11 +500,20 @@ def main():
         hist = json.load(open(hist_p, encoding='utf-8'))
     except Exception:
         hist = {}
-    dkey = d.strftime('%Y-%m-%d')
-    hist[dkey] = {u['name']: [u['steam'] or 0, u['hours'] or 0] for u in units}
-    for k_ in sorted(hist)[:-120]:
-        del hist[k_]
-    json.dump(hist, open(hist_p, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
+    try:
+        e1_ = r9['E1'].value
+        dkey = e1_.strftime('%Y-%m-%d') if hasattr(e1_, 'strftime') else d.strftime('%Y-%m-%d')
+    except Exception:
+        dkey = d.strftime('%Y-%m-%d')
+    # пустой рапорт (шаблон нового дня: везде нули) не считаем данными
+    blank9 = sum((u['steam'] or 0) for u in units) == 0 and sum((u['hours'] or 0) for u in units) == 0
+    if blank9:
+        print('ВНИМАНИЕ: рапорт №9 за %s пустой (нули) - используется последний заполненный' % dkey)
+    else:
+        hist[dkey] = {u['name']: [u['steam'] or 0, u['hours'] or 0] for u in units}
+        for k_ in sorted(hist)[:-120]:
+            del hist[k_]
+        json.dump(hist, open(hist_p, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
     import statistics
     ref = {}
     for kd in ('МПГУ-11тн', 'МПГУ-23т', 'СПГУ-18тн'):
@@ -558,10 +567,23 @@ def main():
     D['liq'] = parse_liq(wb8['Qж.'], month, day) if 'Qж.' in wb8.sheetnames else {}
     today['ppg3'] = {'steam': num(ms['B4'].value), 'mtd': num(ms['C4'].value), 'volga': num(ms['B5'].value), 'volgaMtd': num(ms['C5'].value), 'pressure': num(ms['B6'].value)}
     today['ppgSpguTotals'] = {'mpgu': num(ms['G30'].value), 'mpgu23': num(ms['G63'].value), 'spgu': num(ms['G168'].value), 'collPPG': num(ms['G169'].value)}
+    last_p = os.path.join(os.path.dirname(PLAN_FILE), 'today_last.json')
+    d9key = dkey
+    if blank9:
+        try:
+            last = json.load(open(last_p, encoding='utf-8'))
+            today = last['today']
+            today['stale'] = last['date']
+            today['blankDate'] = d9key
+            d9key = last['date']
+        except Exception:
+            today['blankDate'] = d9key
+    else:
+        json.dump({'date': d9key, 'today': today}, open(last_p, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
     D['today'] = today
     try:
         e1 = r9['E1'].value
-        D['meta']['d9'] = e1.strftime('%Y-%m-%d') if hasattr(e1, 'strftime') else None
+        D['meta']['d9'] = d9key
     except Exception:
         D['meta']['d9'] = None
 
