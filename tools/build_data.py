@@ -8,6 +8,7 @@
 9-сводка  — суточный рапорт на дату (Добыча, КРС, бурение, ...)
 план-год  — помесячный план добычи/сдачи (лист 'Добыча Сдача ')
 """
+import datetime
 import sys, os, json, re, datetime as dt
 import openpyxl
 
@@ -280,6 +281,114 @@ def unit_status(u, month, day):
     return {'status': st, 'steam': s, 'ref': round(ref), 'hours': last[3], 'dry': dry_last, 'dry14': round(sum(dry30) / len(dry30), 1) if dry30 else None,
             'streak': streak, 'since': since, 'lastRun': (lastrun[2] if lastrun else None),
             'loss': round(max(0, ref - s)), 'lostMonth': round(lost_m), 'zeroDaysMonth': zero_days_m, 'lowDaysMonth': low_days_m}
+
+
+# ---------- газ (лист «Прием и расход газа»), погода, годовые показатели ----------
+MON_RU = ['январ', 'феврал', 'март', 'апрел', 'май', 'июн', 'июл', 'август', 'сентябр', 'октябр', 'ноябр', 'декабр']
+
+
+def _gkey(sec, c, last):
+    c = re.sub(r'\s+', ' ', str(c or '')).strip().lower()
+    if not c:
+        return None
+    if sec == 'in':
+        for k, p in (('total', 'всего 合计'), ('kal', 'каламкас'), ('a1', 'агрс-1'), ('a3', 'агрс-3'), ('a4', 'агрс-4'), ('pout', 'р газа на выходе'),
+                     ('assoc', 'попутный газ от гку'), ('loss_a', 'технологические потери попутного'), ('loss_n', 'технологические потери природный'), ('loss_t', 'всего: технолог')):
+            if c.startswith(p):
+                return 'in_' + k
+        if c.startswith('р ') and last:
+            return last + '_p'
+        if c.startswith('t ') and last:
+            return last + '_t'
+    else:
+        for k, p in (('total', 'всего 合计'), ('ppg', 'ппг'), ('mpgu', 'мпгу'), ('spgu', 'спгу'), ('cppn', 'цппн cpc всего'), ('cppn_agrs', 'цппн cpc агрс'),
+                     ('cppn_assoc', 'цппн cpc попутный'), ('dns2', 'днс-2'), ('cdn3', 'цдн-3'), ('ctvs', 'цтвс'), ('cdn1', 'цдн-1'),
+                     ('kot_base', 'котельная базы'), ('kot3', 'котельная №3'), ('kot4', 'котельная № 4')):
+            if c.startswith(p):
+                return 'out_' + k
+    return None
+
+
+def parse_gas(wb8, month, day, year):
+    if 'Прием и расход газа' not in wb8.sheetnames:
+        return {}
+    import calendar
+    ws = wb8['Прием и расход газа']
+    out = {}
+    cur = None
+    sec = None
+    last = None
+    for r in ws.iter_rows(min_row=1, max_col=36, values_only=True):
+        a = str(r[0] or '')
+        if 'Параметры' in a:
+            al = a.lower()
+            cur = next((i + 1 for i, m in enumerate(MON_RU) if m in al), None)
+            sec = None
+            continue
+        if cur is None or cur > month:
+            continue
+        if a.startswith('Прием'):
+            sec = 'in'
+        elif a.startswith('Расход'):
+            sec = 'out'
+        if sec is None:
+            continue
+        k = _gkey(sec, r[2], last)
+        if not k:
+            continue
+        if k in ('in_a1', 'in_a3', 'in_a4'):
+            last = k
+        n = day if cur == month else calendar.monthrange(year, cur)[1]
+        vals = [round(float(v), 2) if isinstance(v, (int, float)) and not isinstance(v, bool) else None for v in r[3:3 + n]]
+        out.setdefault(str(cur), {})[k] = vals
+    return out
+
+
+def parse_wx(wb8, month, day, year):
+    """Температура воздуха (среднесуточная) и скорость ветра по дням"""
+    if 'Т и скорость ветра' not in wb8.sheetnames:
+        return {}
+    ws = wb8['Т и скорость ветра']
+    res = {}
+    cur = None
+    for r in ws.iter_rows(min_row=1, max_col=16, values_only=True):
+        a = r[0]
+        if a is not None and str(a).strip():
+            try:
+                cur = a.date() if hasattr(a, 'date') else datetime.date.fromisoformat(str(a).strip()[:10])
+            except Exception:
+                cur = None
+        if cur is None:
+            continue
+        lab = str(r[1] or '').lower()
+        v = r[14]
+        if not isinstance(v, (int, float)):
+            continue
+        if lab.startswith('t-') or lab.startswith('т-'):
+            res.setdefault(cur.isoformat(), {})['t'] = round(float(v), 1)
+        elif lab.startswith('жел жыл'):
+            res.setdefault(cur.isoformat(), {})['w'] = round(float(v), 1)
+    keys = sorted(res)
+    keys = [k for k in keys if k <= '%04d-%02d-%02d' % (year, month, day)][-120:]
+    return {k: res[k] for k in keys}
+
+
+def parse_ind(wb8):
+    """Лист «Показатели»: месяц/год/годовой план/отклонение по основным показателям"""
+    if 'Показатели ' not in wb8.sheetnames:
+        return []
+    ws = wb8['Показатели ']
+    out = []
+    for r in ws.iter_rows(min_row=4, max_row=60, max_col=17, values_only=True):
+        lab = r[1]
+        if not lab or not isinstance(r[2], (int, float)) and not isinstance(r[14], (int, float)):
+            continue
+        name = re.split(r'[\u4e00-\u9fff]', re.sub(r'\s+', ' ', str(lab)).strip())[0].strip()
+        mv = [round(float(x), 1) if isinstance(x, (int, float)) else None for x in r[2:14]]
+        yr = r[14] if isinstance(r[14], (int, float)) else None
+        pl = r[15] if isinstance(r[15], (int, float)) else None
+        out.append({'n': name, 'm': mv, 'y': yr, 'p': pl})
+    return out
 
 
 def main():
@@ -696,6 +805,9 @@ def main():
             u8['why'] = wr
             u8['whyDate'] = dkey
     D['units'] = units8
+    D['gas'] = parse_gas(wb8, month, day, d.year)
+    D['wx'] = parse_wx(wb8, month, day, d.year)
+    D['ind'] = parse_ind(wb8)
     today['ppg3'] = {'steam': num(ms['B4'].value), 'mtd': num(ms['C4'].value), 'volga': num(ms['B5'].value), 'volgaMtd': num(ms['C5'].value), 'pressure': num(ms['B6'].value)}
     today['ppgSpguTotals'] = {'mpgu': num(ms['G30'].value), 'mpgu23': num(ms['G63'].value), 'spgu': num(ms['G168'].value), 'collPPG': num(ms['G169'].value)}
     last_p = os.path.join(os.path.dirname(PLAN_FILE), 'today_last.json')
