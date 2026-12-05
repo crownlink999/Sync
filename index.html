@@ -709,7 +709,7 @@ function vLiq(){
 
 /* ======================= СКВАЖИНЫ (Well Status) ======================= */
 let WS=null, WSERR=null, WSLOAD=false;
-S.w={q:'',cat:'all',area:'all',prob:'loss',lim:40,per:'90',obj:'Общий'};
+S.w={q:'',cat:'all',area:'all',prob:'fall',lim:40,per:'90',obj:'Общий',yo:'Общий'};
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const CATN={work:'Работают',pe:'Периодические',idle:'Бездействие',rep:'Ремонт / ожидание / исследование',wet:'Обводнены',reg:'Регулирование',other:'Прочие'};
 const CATC={work:C.fact,pe:C.blue,idle:C.bad,rep:C.plan,wet:C.violet,reg:C.teal,other:C.grey};
@@ -722,15 +722,58 @@ async function loadWS(){ if(WSLOAD)return; WSLOAD=true;
   if(S.tab==='wells') render(); }
 const wAct=()=>WS.wells.filter(w=>w.c==='work');
 function wSum(L,k){ return L.reduce((s,w)=>s+(w[k]||0),0); }
+
+/* ---------- аналитика по истории замеров (Well Status → ячейка «замеры») ---------- */
+const CZ={mech:['Механика насоса','ГДМ и динамограмма; при подтверждении — ПРС: замена клапанной пары, шаблонирование, проверка хода штока.'],
+ aspo:['Парафин / АСПО','Горячая промывка или термообработка, проверить дозировку ингибитора АСПО.'],
+ mode:['Снижение режима','Проверить, не снижен ли режим без необходимости; подобрать СПМ/ход по притоку, снять динамограмму.'],
+ power:['Отключения э/э','Эскалировать энергетикам: кабельная линия, ячейка, ВЛ; фиксировать часы простоя.'],
+ coll:['Коллектор / сбор','Промывка или продувка коллектора, согласовать с оператором ДНС/ГЗУ.'],
+ wo:['После ремонта / пуска','Контроль вывода на режим: ГДМ через 7–14 сут, динамограмма, сверка Qж с режимом.'],
+ ppd:['Режим нагнетательных рядом','Сопоставить изменения закачки в соседних нагнетательных с реакцией скважины: при перекомпенсации снизить, при недокомпенсации поднять.'],
+ rpm:['Обороты увеличивали','Обороты поднимали уже после падения — оценить эффект; при малом погружении есть риск срыва подачи.']};
+const CZORD=['mech','power','aspo','coll','wo','ppd','mode','rpm'];
+let WH=null, WHP=null;
+function ensureWH(){ if(WH) return Promise.resolve(WH); if(!WHP) WHP=fetch('data/wellhist.json?'+Date.now()).then(r=>r.json()).then(j=>(WH=j.w)).catch(()=>(WH={})); return WHP; }
+const wOil=w=>{ const a=w.an; if(!a||a.base==null) return 0; return Math.max(0,(a.base-a.q5)*(1-(w.w||0)/100)*0.85); };
+function wCand(){ return wAct().filter(w=>w.an&&w.an.dd).sort((a,b)=>wOil(b)-wOil(a)); }
+function wAdvice(w){ const out=[], a=w.an||{}, cz=(a.cz||[]);
+  const ord=['mech','power','aspo','coll','wo','ppd','mode','rpm']; ord.filter(k=>cz.includes(k)).slice(0,3).forEach(k=>out.push([CZ[k][0],CZ[k][1]]));
+  if(w.ef!=null&&w.ef>0&&w.ef<30) out.push(['Низкий КПД насоса ('+fmt(w.ef)+'%)','Снять динамограмму, проверить газ и износ плунжера; возможна потеря герметичности или завышенный Ндин.']);
+  if(w.sb!=null&&w.sb<10&&String(w.t).startsWith('ск')&&w.q>5) out.push(['Малое погружение ('+fmt(w.sb)+' м)','Насос близок к срыву подачи: снизить обороты или углубить насос.']);
+  if(w.w!=null&&w.pw!=null&&w.w-w.pw>=5) out.push(['Обводнённость выше режима на '+fmt(w.w-w.pw)+' п.п.','Рассмотреть изоляцию обводнённых интервалов (РИГИС/РИР), пересмотр режима и оптимизации.']);
+  if(w.lq!=null&&w.lq>=14) out.push(['Замер Qж устарел ('+w.lq+' дн.)','Сделать контрольный замер — по текущему значению решения принимать нельзя.']);
+  if(!out.length&&a.dd) out.push(['Причина по событиям не видна','Контрольный замер, ГДМ и динамограмма; проверить связь с режимом нагнетательных и работой ГЗУ.']);
+  return out; }
+function wCands(){ const L=wCand(), show=L.slice(0,8), tot=L.reduce((s,w)=>s+wOil(w),0);
+  if(!L.length) return '';
+  return `<div class="card"><h3>Приоритеты: упало Qж за последние дни</h3><div class="sub">${L.length} скв. с падением ≥15% к уровню прошлых 2 месяцев · потери нефти ≈ ${fmt(tot)} т/сут (оценка)</div>
+   <div style="margin-top:8px">${show.map(w=>{ const a=w.an, ad=wAdvice(w)[0]; return `<div class="iss w" data-w="${esc(w.id)}" style="cursor:pointer"><div class="im"><div class="in">ПАДЕНИЕ</div><div class="big num">${a.dr}<small>%</small></div></div><div class="ib"><b>Скв. ${esc(w.id)}</b> · ${esc(w.g)}
+     <div class="s">Qж ${fmt(a.base)} → ${fmt(a.q5)} м³ · с ${dfmt(a.dd)} (${a.dn} зам.) · ≈ −${fmt(wOil(w),1)} т/сут</div>
+     <div class="why">${CZORD.filter(k=>(a.cz||[]).includes(k)).slice(0,3).map(k=>`<span class="pill">${CZ[k][0]}</span>`).join('')||'<i>событий нет</i>'}</div>${ad?`<div class="why"><span>Что делать:</span> ${esc(ad[1])}</div>`:''}</div></div>`; }).join('')}</div>
+   <div class="note">Падение считается по истории замеров в Well Status: среднее 5 последних замеров против медианы предыдущих ~2 месяцев. Нажмите скважину — график и события.</div></div>`; }
+function wYearly(){ const Y=WS.yearly; if(!Y) return ''; const o=Y[S.w.yo]||Y['Общий']; const ys=Object.keys(o).sort();
+  const rows=ys.map((y,i)=>{ const a=o[y], p=i?o[ys[i-1]]:null, dq=p&&p[1]?(a[1]-p[1])/p[1]*100:null; return `<tr><td class="nm">${y}${a[4]<330?'<small class="mut"> · '+a[4]+' дн.</small>':''}</td><td class="num">${fmt(a[0])}</td><td class="num"><b>${fmt(a[1])}</b></td><td class="num ${dq==null?'':dq<0?'bad':'good'}">${dq==null?'—':sgn(dq,1)+'%'}</td><td class="num">${fmt(a[2],1)}</td><td class="num">${fmt(a[3])}</td></tr>`; }).join('');
+  const L=o[ys[ys.length-1]], P=o[ys[ys.length-2]], F=ys.length>=6?o[ys[ys.length-6]]:null, rec=[];
+  if(L&&P){ const dQ=(L[1]-P[1])/P[1]*100, dJ=(L[0]-P[0])/P[0]*100, dW=L[2]-P[2];
+   rec.push(dQ<-3?`Нефть просела на <b>${fmt(Math.abs(dQ),1)}%</b> к прошлому году — нужен разбор фонда (вкладка «Что не так»).`:dQ>3?`Нефть выросла на <b>${sgn(dQ,1)}%</b> — закрепить режимы.`:`Нефть стабильна (${sgn(dQ,1)}% к прошлому году).`);
+   if(F&&F[1]){ const d5=(L[1]-F[1])/F[1]*100; if(d5<-10) rec.push(`За 5 лет нефть снизилась на <b>${fmt(Math.abs(d5))}%</b> — долгосрочное истощение${S.w.yo==='Общий'?'':' по '+esc(S.w.yo)}.`); }
+   if(dW>1.5) rec.push(`Обводнённость выросла на <b>${sgn(dW,1)} п.п.</b> до ${fmt(L[2],1)}% — рассмотреть РИГИС/РИР по высокообводнённым скважинам.`);
+   if(dJ>2&&dQ<0) rec.push(`Жидкость растёт (${sgn(dJ,1)}%) при падении нефти — это обводнение: качаем больше воды без прироста нефти.`);
+   if(L[3]&&P[3]&&L[3]-P[3]>8) rec.push(`Ндин углубился на <b>${sgn(L[3]-P[3],0)} м</b> до ${fmt(L[3])} м — проверить компенсацию отбора закачкой.`); }
+  return `<div class="card"><h3>По годам</h3><div class="sub">средние за год по данным Well Status с 2013 г.</div><div class="chips" id="wYo">${Object.keys(Y).map(k=>`<button class="cp ${k===S.w.yo?'on':''}" data-yo="${esc(k)}">${esc(k)}</button>`).join('')}</div>
+   <div class="tw"><table><thead><tr><th>Год</th><th>Qж</th><th>Qн</th><th>Δ Qн</th><th>Обв.%</th><th>Ндин</th></tr></thead><tbody>${rows}</tbody></table></div>
+   ${rec.length?`<div class="rec"><h4>Выводы</h4>${rec.map(t=>`<div class="rc"><span>→</span><div>${t}</div></div>`).join('')}</div>`:''}</div>`; }
 function wProb(){ const A=wAct(), P=S.w.prob;
   if(P==='loss') return {t:'Ниже техрежима по Qн',L:A.filter(w=>w.loss>0.3).sort((a,b)=>b.loss-a.loss),v:w=>`−${fmt(w.loss,1)} т`,s:w=>`Qн ${fmt(w.n,1)} при режиме ${fmt(w.pn,1)}`};
   if(P==='eff') return {t:'Низкий КПД насоса (<35 %)',L:A.filter(w=>w.ef!=null&&w.ef<35&&w.q>5).sort((a,b)=>b.q-a.q),v:w=>`${fmt(w.ef)} %`,s:w=>`Qж ${fmt(w.q)} · ${esc(w.pm||w.t)}`};
   if(P==='wc') return {t:'Обводнённость выше режима на 5+ п.п.',L:A.filter(w=>w.w!=null&&w.pw!=null&&w.w-w.pw>=5).sort((a,b)=>(b.w-b.pw)-(a.w-a.pw)),v:w=>`+${fmt(w.w-w.pw)} п.п.`,s:w=>`${fmt(w.w)} % при режиме ${fmt(w.pw)} %`};
   if(P==='sub') return {t:'Низкое погружение насоса (<10 м)',L:A.filter(w=>w.sb!=null&&w.sb<10&&w.t.startsWith('ск')).sort((a,b)=>b.q-a.q),v:w=>`${fmt(w.sb)} м`,s:w=>`Qж ${fmt(w.q)} · Ндин ${fmt(w.dl)}`};
   if(P==='stale') return {t:'Давно не было замера Qж (7+ дн.)',L:A.filter(w=>w.lq!=null&&w.lq>=7).sort((a,b)=>b.lq-a.lq),v:w=>`${w.lq} дн.`,s:w=>`замер ${fdate(w.dq)} · Qж ${fmt(w.q)}`};
+  if(P==='fall') return {t:'Падение Qж ≥15% за последние дни',L:wCand(),v:w=>`${w.an.dr}%`,s:w=>`Qж ${fmt(w.an.base)}→${fmt(w.an.q5)} · с ${dfmt(w.an.dd)} · ${(w.an.cz||[]).map(k=>CZ[k][0]).join(', ')||'причина не видна'}`};
   if(P==='idle') return {t:'Бездействие — потенциал по режиму',L:WS.wells.filter(w=>w.c==='idle'&&w.pn>0).sort((a,b)=>b.pn-a.pn),v:w=>`${fmt(w.pn,1)} т`,s:w=>esc(w.st)+(w.wo?' · ремонт '+fdate(w.wo):'')};
   return {t:'',L:[],v:()=>'',s:()=>''}; }
-const PROBS=[['loss','От режима'],['idle','Бездействие'],['eff','КПД насоса'],['wc','Обводнённость'],['sub','Погружение'],['stale','Замеры']];
+const PROBS=[['fall','Падение Qж'],['loss','От режима'],['idle','Бездействие'],['eff','КПД насоса'],['wc','Обводнённость'],['sub','Погружение'],['stale','Замеры']];
 function wRow(w,v,s){ return `<tr class="clk" data-w="${esc(w.id)}"><td class="nm">${esc(w.id)}<small class="mut" style="display:block;font-weight:500">${esc(w.g)} · ${esc(w.t)}</small></td><td class="num" style="white-space:normal;text-align:left;color:var(--mut);font-size:12px">${s}</td><td class="num"><b>${v}</b></td></tr>`; }
 function wProbHtml(){ const p=wProb(), L=p.L, show=L.slice(0,12);
   return `<div class="sub">${p.t}: <b>${L.length}</b> скв.</div>`+(L.length?`<div class="tw"><table><tbody>${show.map(w=>wRow(w,p.v(w),p.s(w))).join('')}</tbody></table></div>${L.length>12?`<div class="note">Показаны 12 из ${L.length}. Остальные — в списке ниже (поиск).</div>`:''}`:'<div class="empty">Нет таких скважин</div>'); }
@@ -774,6 +817,7 @@ function vWells(){
   const objs=Object.keys(WS.daily.obj);
   h+=`<div class="card"><h3>Динамика</h3><div class="seg" id="wPer" style="margin-top:8px"><button data-p="90" class="${S.w.per==='90'?'on':''}">90 дней</button><button data-p="all" class="${S.w.per==='all'?'on':''}">Год</button><button data-p="m" class="${S.w.per==='m'?'on':''}">С 2013</button></div>`+
    (S.w.per!=='m'?`<div class="chips" id="wObj">${objs.map(o=>`<button class="cp ${o===S.w.obj?'on':''}" data-o="${esc(o)}">${esc(o)}</button>`).join('')}</div>`:'')+`<div id="wDyn">${wDyn()}</div></div>`;
+  h+=wCands()+wYearly();
   // проблемы
   h+=`<div class="card"><h3>Что не так</h3><div class="chips" id="wProb">${PROBS.map(p=>`<button class="cp ${S.w.prob===p[0]?'on':''}" data-pr="${p[0]}">${p[1]}</button>`).join('')}</div><div id="wPrb">${wProbHtml()}</div></div>`;
   // список
@@ -782,10 +826,17 @@ function vWells(){
    <div class="chips" id="wCat"><button class="cp ${S.w.cat==='all'?'on':''}" data-c="all">Все</button>${cats.map(x=>`<button class="cp ${S.w.cat===x.k?'on':''}" data-c="${x.k}">${CATN[x.k].split(' ')[0]} ${x.n}</button>`).join('')}</div>
    <div class="chips" id="wAr" style="margin-top:-4px"><button class="cp ${S.w.area==='all'?'on':''}" data-a="all">Все зоны</button>${areas.map(a=>`<button class="cp ${S.w.area===a?'on':''}" data-a="${esc(a)}">${areaN(a)}</button>`).join('')}</div><div id="wL">${wListHtml()}</div></div>`;
   return h; }
-function showWell(id){ const w=WS.wells.find(x=>x.id===id); if(!w)return;
+function showWell(id){ const w=WS.wells.find(x=>x.id===id); if(!w)return; if(!WH&&w.an){ ensureWH().then(()=>showWell(id)); return; }
   const dq=w.n!=null&&w.pn>0?w.n-w.pn:null, dw=w.w!=null&&w.pw!=null?w.w-w.pw:null;
   const kv=(a,b)=>`<div class="kc" style="padding:10px 12px"><div class="nm">${a}</div><div class="big num" style="font-size:19px">${b}</div></div>`;
   const hs=(t,a,col)=>a&&a.length>1?`<div class="card" style="margin:10px 0"><h3 style="font-size:13px">${t}</h3>${spark(a,null,col)}<div class="mt" style="display:flex;justify-content:space-between;font-size:11.5px;color:var(--mut)"><span>${fmt(a[0],0)}</span><span>${fmt(last(a),0)}</span></div></div>`:'';
+
+  const H=WH&&WH[w.id], ad=wAdvice(w);
+  const hcard=H?(()=>{ const n=H.q.length, e=new Date(H.e), lab=H.q.map((_,i)=>{const d=new Date(e-(n-1-i)*864e5);return d.getDate()+'.'+String(d.getMonth()+1).padStart(2,'0')}); const bs=w.an&&w.an.base;
+    return `<div class="card"><h3>Qж по замерам, ${n} последних</h3>${chart({labels:lab,tl:i=>lab[i],series:[{n:'Qж, м³/сут',c:C.blue,v:H.q,t:'area',d:0}].concat(bs?[{n:'Уровень прошлых 2 мес.',c:C.plan,t:'line',dash:1,v:H.q.map(()=>bs)}]:[]),h:170,xt:6,pl:40})}
+    ${w.an&&w.an.dd?`<div class="note"><b>Падение ${w.an.dr}%</b> с ${dfmt(w.an.dd)}.</div>`:''}
+    ${H.ev.length?`<div class="sub" style="margin-top:8px"><b>События (из истории замеров)</b></div><div class="chips" style="flex-wrap:wrap">${H.ev.map(x=>`<span class="pill" style="margin:2px">${x[0]} · ${esc(x[1])}</span>`).join('')}</div>`:''}</div>`; })():'';
+  const acard=ad.length?`<div class="card"><h3>Выводы и рекомендации</h3>${ad.map(a=>`<div class="al w"><div class="ic">▲</div><div><b>${esc(a[0])}</b><div class="s">${esc(a[1])}</div></div></div>`).join('')}</div>`:'';
   const fl=[]; if(w.fl==='leak')fl.push('работает с пропуском'); if(w.fl==='loweff')fl.push('низкая эффективность насоса'); if(w.hz)fl.push('горизонтальная'); if(w.zbs)fl.push('ЗБС'); if(w.rp)fl.push('ожидает ремонта');
   openSheet(`<h3 style="font-size:19px;margin:6px 34px 4px 0">Скв. ${esc(w.id)} <span class="pill">${esc(w.g)}</span><span class="pill">${esc(w.t)}</span></h3>
    <div class="sub mut">${esc(w.st)||'—'} · ${areaN(w.a)}${fl.length?' · '+fl.join(', '):''}</div>
@@ -799,11 +850,11 @@ function showWell(id){ const w=WS.wells.find(x=>x.id===id); if(!w)return;
    <tr><td>Последний ремонт</td><td>${fdate(w.wo)}</td></tr><tr><td>Замер Qж</td><td>${fdate(w.dq)}${w.lq!=null?` (${w.lq} дн. назад)`:''}</td></tr>
    <tr><td>Замер уровня</td><td>${fdate(w.dd)}${w.ld!=null&&w.ld>=0?` (${w.ld} дн. назад)`:''}</td></tr>
    <tr><td>Зона влияния</td><td style="white-space:normal">${esc(w.inf)||'—'}</td></tr></tbody></table></div>
-   ${hs('Qж, последние замеры',w.hq,C.fact)}${hs('Динамический уровень, м',w.hd,C.blue)}${hs('Обводнённость, %',w.hw,C.violet)}`); }
+   ${acard}${hcard||hs('Qж, последние замеры',w.hq,C.fact)}${hs('Динамический уровень, м',w.hd,C.blue)}${hs('Обводнённость, %',w.hw,C.violet)}`); }
 function bindWells(){ const v=$('#view'), keep=()=>{const y=scrollY;render();scrollTo(0,y)};
   v.onclick=e=>{ const t=e.target.closest('[data-w]'); if(t) showWell(t.dataset.w); };
   const on=(sel,att,fn)=>v.querySelectorAll(sel+' button').forEach(b=>b.addEventListener('click',()=>{fn(b.dataset[att]);keep()}));
-  on('#wPer','p',x=>S.w.per=x); on('#wObj','o',x=>S.w.obj=x); on('#wProb','pr',x=>S.w.prob=x);
+  on('#wPer','p',x=>S.w.per=x); on('#wObj','o',x=>S.w.obj=x); on('#wProb','pr',x=>S.w.prob=x); on('#wYo','yo',x=>S.w.yo=x);
   on('#wCat','c',x=>{S.w.cat=x;S.w.lim=40}); on('#wAr','a',x=>{S.w.area=x;S.w.lim=40});
   v.querySelectorAll('[data-cat]').forEach(b=>b.addEventListener('click',()=>{S.w.cat=b.dataset.cat;S.w.lim=40;keep()}));
   const q=$('#wQ'); if(q) q.addEventListener('input',()=>{S.w.q=q.value;S.w.lim=40;$('#wL').innerHTML=wListHtml();bindMore()});

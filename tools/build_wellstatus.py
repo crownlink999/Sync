@@ -10,6 +10,8 @@
 """
 import sys, re, json, datetime as dt, collections
 import openpyxl
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
+import wshist
 
 SRC = sys.argv[1]
 OUT = sys.argv[2] if len(sys.argv) > 2 else 'data/wellstatus.json'
@@ -107,6 +109,7 @@ def hist(s, keep):
 
 
 wells = []
+WH = {}
 for r in ws.iter_rows(min_row=5, max_col=95, values_only=True):
     if r[0] != 1 or r[3] in (None, ''):
         continue
@@ -139,6 +142,18 @@ for r in ws.iter_rows(min_row=5, max_col=95, values_only=True):
     # возраст замеров
     w['lq'] = (REP - dq).days if dq else None
     w['ld'] = (REP - dd).days if dd else None
+    if cat in ('work', 'pe', 'reg', 'wet', 'rep'):
+        dated = wshist.to_dates(wshist.parse(r[41]))
+        if dated and (REP - dated[-1][0]).days <= 40:
+            an = wshist.analyze(dated, REP, w.get('w'))
+            if an:
+                w['an'] = an
+            last = dated[-60:]
+            ev = [[d.strftime('%d.%m'), e[:70]] for d, rr in dated[-120:] for e in rr['ev']][-14:]
+            hdn = wshist.to_dates(wshist.parse(r[35]))[-14:]
+            hwc = wshist.to_dates(wshist.parse(r[38]))[-14:]
+            WH[wid] = {'e': last[-1][0].isoformat(), 'q': [int(x['v']) if x['v'] == int(x['v']) else x['v'] for _, x in last],
+                       'ev': ev, 'nd': [x['v'] for _, x in hdn], 'wc': [x['v'] for _, x in hwc]}
     wells.append(w)
 
 # ---- суточная история (Сводная таблица) ----
@@ -184,9 +199,23 @@ mean = lambda a: round(sum(a) / len(a), 1) if a else None
 monthly = {'m': list(mon.keys()), 'qj': [mean(v[0]) for v in mon.values()], 'qn': [mean(v[1]) for v in mon.values()],
            'wc': [mean(v[2]) for v in mon.values()], 'nd': [mean(v[3]) for v in mon.values()], 'fact': [mean(v[4]) for v in mon.values()]}
 
+# по годам / объектам (все годы): средние Qж, Qн, % обв., Ндин
+yearly = {}
+for nm, c in OBJ:
+    yy = {}
+    for d, r in zip(dates, rows):
+        a = yy.setdefault(d.year, [[], [], [], []])
+        for i in range(4):
+            v = num(r[c + i])
+            if v is not None and (i != 3 or v > 0):
+                a[i].append(v)
+    yearly[nm] = {str(y): [mean(x) for x in a] + [len(a[0])] for y, a in yy.items()}
+
 D = {'meta': {'date': REP.isoformat(), 'src': SRC.replace('\\', '/').split('/')[-1], 'n': len(wells)},
-     'wells': wells, 'daily': daily, 'monthly': monthly}
+     'wells': wells, 'daily': daily, 'monthly': monthly, 'yearly': yearly}
 json.dump(D, open(OUT, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
+import os
+json.dump({'meta': {'date': REP.isoformat()}, 'w': WH}, open(os.path.join(os.path.dirname(os.path.abspath(OUT)), 'wellhist.json'), 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
 
 # ---- самопроверка: итоги должны совпасть со строкой «текущий» Сводной таблицы ----
 tot_q = sum(w['q'] or 0 for w in wells)
