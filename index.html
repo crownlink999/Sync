@@ -192,6 +192,8 @@ td.nm{font-weight:700;white-space:normal;min-width:130px;max-width:210px}
 .rec{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}.rec h4{margin:0 0 6px;font-size:12px;letter-spacing:1.2px;text-transform:uppercase;color:var(--mut)}
 .rc{display:flex;gap:9px;font-size:13.5px;padding:5px 0}.rc>span{color:var(--em);font-weight:800}
 .nav button{font-size:10px;padding:6px 0 4px}.nav button svg{width:21px;height:21px}
+.pnote{margin-top:10px;padding-top:8px;border-top:1px solid var(--line);font-size:13px;line-height:1.35;text-align:left;max-height:40vh;overflow:auto}
+.td{display:flex;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);cursor:pointer}.td .tn{flex:0 0 26px;height:26px;border-radius:50%;background:#c0392b;color:#fff;font-weight:800;display:flex;align-items:center;justify-content:center;font-size:13px}.td.w .tn{background:#d98a00}.td.i .tn{background:#5b7fa6}.td .tl{font-weight:700;font-size:14px;line-height:1.3}.td .tg{font-size:10px;font-weight:800;letter-spacing:.04em;padding:2px 6px;border-radius:4px;background:var(--line);margin-right:4px}.td .ta{margin-top:3px;font-size:13px;font-weight:600}
 </style>
 </head>
 <body>
@@ -354,6 +356,13 @@ function adaptGas(){ const GP=D.gasPlan; if(!D.gas||!GP) return; const Y=D.meta.
   [D.series.gasK,D.summary.gasK]=mk('Газ Каламкас (договор)','in_kal',GP.kal_dog);
 }
 const KPG=['gasK','gasA'];
+function adaptInj(){ const M=D.meta.month, s={name:'Закачка воды (Siemens)',unit:'м³',daily:{},dayPlan:{},monthPlan:{},noPlan:1};
+  for(let m=1;m<=M;m++){ const r=(D.inj[m]||[]).find(x=>x.l.toLowerCase().includes('всего закачка воды (по счетч')); if(r) s.daily[m]=r.v.map(v=>v||0); }
+  if(Object.keys(s.daily).length) D.series.inj=s; }
+const medArr=a=>{ const x=a.filter(v=>v>0).sort((p,q)=>p-q); return x.length?x[Math.floor(x.length/2)]:0; };
+function notesOf(key,date){ return ((D.notes||{})[key]||{})[date]||[]; }
+function notesCard(key,title,lim){ const N=(D.notes||{})[key]; if(!N) return ''; const ks=Object.keys(N).sort().reverse().slice(0,lim||12); if(!ks.length) return '';
+  return `<div class="card"><h3>${title}</h3><div class="sub">примечания из ячеек файла № 8 — это причины изменений (последние ${ks.length})</div><div style="margin-top:8px">${ks.map(k=>`<div class="al i"><div class="ic" style="width:auto;min-width:46px;font-size:11px">${k.slice(8,10)}.${k.slice(5,7)}</div><div>${N[k].map(esc).join('<div class="s">✦</div>')}</div></div>`).join('')}</div></div>`; }
 function pmChips(){ const m=S.pm||'dog'; return `<div class="chips" style="margin:4px 0 8px"><span class="mut" style="font-size:12px;align-self:center">План газа:</span>${[['otm','ОТМ'],['dog','Договор']].map(([k,t])=>`<button class="cp ${m===k?'on':''}" data-pm="${k}">${t}</button>`).join('')}</div>`; }
 
 const KCOL={gasK:'#14867a',gasA:'#7a52b8',oil:C.fact,sd:C.blue,steam:C.violet,volga:C.teal,ozpv:C.blue};
@@ -401,15 +410,45 @@ function weeklyTable(only){
     return `<tr class="clk" data-k="${key}"><td class="nm">${nm}</td><td class="num">${fmt(k.monthPlan)}</td><td class="num">${k.mtdPlan?fmt(k.mtdPlan):'—'}</td><td class="num"><b>${fmt(k.mtdFact)}</b></td><td class="num ${k.mtdPlan?cl(k.mtdDev):''}"><b>${k.mtdPlan?sgn(k.mtdDev):'—'}</b></td>
     <td class="num">${fmt(k.yearPlan)}</td><td class="num">${k.ytdPlan?fmt(k.ytdPlan):'—'}</td><td class="num"><b>${fmt(k.ytdFact)}</b></td><td class="num ${k.ytdPlan?cl(k.ytdDev):''}"><b>${k.ytdPlan?sgn(k.ytdDev):'—'}</b></td></tr>`; }).join('');
   return `<div class="tw"><table><thead><tr class="ph"><th></th><th colspan="4">С начала месяца</th><th colspan="4">С начала года</th></tr><tr><th>Показатель</th><th>План мес.</th><th>План</th><th>Факт</th><th>Откл.</th><th>План год</th><th>План</th><th>Факт</th><th>Откл.</th></tr></thead><tbody>${body}</tbody></table></div><div class="note">Нажмите строку — график по дням и месяцам. План с начала месяца = суточный план × число дней.</div>`; }
+function todoList(){
+  const T=[], d=S.day, M=curM(), live=d===D.meta.day;
+  const add=(pr,t,why,act,go,q)=>T.push({pr,t,why,act,go,q:q||0});
+  if(live&&D.units){ const I=D.units.filter(u=>u.st&&u.st.status!=='ok').map(u=>({u,...u.st})); const nm=x=>unitShort(x.u.id.replace(' №','. №'));
+    I.filter(x=>x.status==='stop').sort((a,b)=>b.loss-a.loss).forEach(x=>{ const w=unitWhy(x.u);
+      add(1,`${nm(x)} не даёт пар ${x.streak} дн.`,`−${fmt(x.loss)} т/сут пара${w?` · причина: ${esc(w.t)}`:' · причина в примечаниях не указана'}`,w?'Уточнить у эксплуатации срок восстановления и вернуть в работу.':'Выяснить причину остановки и срок пуска у начальника установки.','steam',x.loss); });
+    I.filter(x=>x.status==='low'&&x.streak>=7).sort((a,b)=>b.lostMonth-a.lostMonth).slice(0,2).forEach(x=>{ const w=unitWhy(x.u);
+      add(2,`${nm(x)} ниже типового ${x.streak} дн.`,`${fmt(x.steam)} вместо ${fmt(x.ref)} т/сут · недодано за месяц ~${fmt(x.lostMonth)} т${w?` · ${esc(w.t)}`:''}`,'Определить, это вынужденное ограничение или можно вернуть режим.','steam',x.loss*.9); });
+    const dry=D.units.filter(u=>u.st&&u.st.dry14&&u.st.dry14<60); if(dry.length) add(3,`Низкая сухость пара: ${dry.map(u=>unitShort(u.id.replace(' №','. №'))+' '+fmt(u.st.dry14,0)+'%').join(', ')}`,'за 14 суток ниже 60% — влажный пар хуже прогревает пласт','Проверить водоподготовку и режим котла.','steam',5); }
+  const IG=D.idleG; if(IG&&IG.fund){ const rows=GZU_L.map(g=>({g,q:((IG.causes[g]||{})['Всего в простое:/Total']||{}).qo||0,stop:(IG.fund[g]||{}).stop||0,exp:(IG.fund[g]||{}).exp||0})).sort((a,b)=>b.q-a.q);
+    const wait=IG.wells.filter(w=>/^(ОПРС|ОКРС)$/.test(w.cat)).sort((a,b)=>b.qo-a.qo), sq=sum(wait.map(w=>w.qo));
+    if(wait.length) add(1,`Ожидают ПРС/КРС ${wait.length} скв. — теряем ${fmt(sq,1)} т/сут`,`самые тяжёлые: ${wait.slice(0,3).map(w=>`${esc(w.w)} (${w.g}) ${fmt(w.qo,1)} т`).join(', ')}`,'Поставить в график ремонтных бригад в этом порядке — быстрее всего вернёт нефть.','idle',sq);
+    if(rows[0]&&rows[0].q>0) add(3,`Больше всего нефти теряет ${rows[0].g}: ${fmt(rows[0].q,1)} т/сут`,`${rows[0].stop} скв. в простое из ${rows[0].exp} (${fmt(rows[0].exp?rows[0].stop/rows[0].exp*100:0,1)}%)`,'Открыть ГЗУ и разобрать скважины с указанной причиной.','idle',rows[0].q*.3); }
+  const i=d-1, tot=idleTotal(M,i), prev=i>0?idleTotal(M,i-1):null; if(prev!=null&&tot-prev>=3) add(1,`Простой вырос на ${tot-prev} скв. за сутки (до ${tot})`,`потери нефти ${fmt(idleTotalQ(M,i),1)} т/сут`,'Посмотреть, какие скважины вошли в простой, и причины.','idle',idleTotalQ(M,i)*.3);
+  if(WS){ wCand().slice(0,3).forEach(w=>{ const a=w.an, ad=wAdvice(w)[0]; add(2,`Скв. ${esc(w.id)}: Qж упал на ${Math.abs(a.dr)}%`,`${fmt(a.base)} → ${fmt(a.q5)} м³ · ≈ −${fmt(wOil(w),1)} т нефти/сут`,ad?ad[1]:'Контрольный замер и динамограмма.','wells',wOil(w)); }); }
+  KP.concat(KPG).forEach(key=>{ const k=K(key,d); if(!k.mtdPlan) return; const p=pct(k.mtdFact,k.mtdPlan)-100;
+    if(key==='sd'&&d<=5) return;
+    if(p<=-5) add(2,`${k.name}: ${sgn(p,1)}% к плану с начала месяца`,`${sgn(k.mtdDev)} ${k.unit} · факт ${fmt(k.mtdFact)} при плане ${fmt(k.mtdPlan)}`,key==='oil'?'Основной резерв — возврат простаивающих скважин.':key==='steam'?'Резерв — восстановление остановленных и ограниченных установок пара.':key==='gasA'?'Проверить работу компрессоров ГКУ и подачу попутного газа.':key==='gasK'?'Согласовать с Каламкас объёмы по договору, проверить давление АГРС.':'Выяснить причину отставания и срок выхода на план.',key==='oil'?'idle':key==='steam'?'steam':key==='gasA'||key==='gasK'?'gas':'oil',Math.abs(k.mtdDev)/Math.max(d,1)*.2); });
+  if(D.gas){ try{ const st=[]; Object.keys(D.gas).map(Number).sort((a,b)=>a-b).forEach(m=>arr('steam',m).forEach((v,j)=>{ const b=(gArr('out_ppg',m)[j]||0)+(gArr('out_mpgu',m)[j]||0)+(gArr('out_spgu',m)[j]||0); st.push(v>0&&b>0?b/v:null); }));
+    const u7=medianOf(st.slice(-7)), ub=medianOf(st.slice(-40,-7)); if(u7&&ub&&(u7/ub-1)*100>4) add(3,`Газ на 1 т пара вырос на ${fmt((u7/ub-1)*100,1)}%`,`${fmt(u7,1)} против ${fmt(ub,1)} м³/т за неделю`,'Проверить КПД котлов, режим горения, сухость пара.','gas',10);
+    const p3=gFlat('in_a3_p'), p3b=medianOf(p3.slice(-40,-3).map(x=>x.v)), p3n=p3.length?p3[p3.length-1].v:null; if(p3n&&p3b&&p3n<p3b-.5) add(3,`Давление АГРС-3 упало до ${fmt(p3n,1)}`,`обычно ${fmt(p3b,1)} кгс/см²`,'Риск недобора газа ЦППН — сопоставить с просадками пара.','gas',8); }catch(e){} }
+  T.sort((a,b)=>a.pr-b.pr||b.q-a.q); return T.slice(0,7);
+}
+function vTodo(){ const T=todoList(); if(!T.length) return '';
+  const L={1:['СРОЧНО','b'],2:['СЕГОДНЯ','w'],3:['КОНТРОЛЬ','i']};
+  return `<div class="sec">Что делать сегодня <span class="pill">по аналитике</span></div>
+  <div class="card" style="margin-top:8px">${T.map((x,n)=>`<div class="td ${L[x.pr][1]}" data-go="${x.go}"><div class="tn">${n+1}</div><div class="tb"><div class="tl"><span class="tg">${L[x.pr][0]}</span> ${x.t}</div><div class="s">${x.why}</div><div class="ta">→ ${x.act}</div></div></div>`).join('')}
+  <div class="note">Список строится автоматически: остановки и недовыработка пара, простои по ГЗУ, падение Qж по Well Status, отставание от плана, газ. Нажмите пункт — откроется нужная вкладка.</div></div>`; }
 function vHome(){
   const A=alerts(), M=curM(), i=S.day-1, ok=A.filter(a=>a.lvl==='b').length, wr=A.filter(a=>a.lvl==='w').length;
   const fi=D.today.fundInj;
   const idle=idleTotal(M,i), idq=idleTotalQ(M,i);
+  if(!WS&&!WSLOAD)loadWS();
   return `<div class="sec">Ключевые показатели · ${S.day} ${MG[M-1]}</div>
   <div class="grid g3">${KP.concat(KPG).map(kcard).join('')}
    <button class="kc" data-go="idle"><div class="nm"><span>Простой добывающих</span>${chip(prevDelta(idle,i),sgn(prevDelta(idle,i)),true)}</div><div class="big num">${idle}<small>скв.</small></div><div class="pl">потери нефти ${fmt(idq,1)} т/сут</div>${spark(D.idleProd[M]?Array.from({length:S.day},(_,j)=>idleTotal(M,j)).slice(-14):[],null,C.bad)}<div class="mt"><span>действующий фонд ${fmt(at(fp('active',M),i))}</span><b>${fmt(at(fp('working',M),i))} в работе</b></div></button></div>
+    ${vTodo()}
     <div class="sec">План · факт · отклонение</div><div class="card" style="margin-top:8px">${weeklyTable()}</div>
-    <div class="card" style="margin-top:12px"><h3>Год одним взглядом</h3><div class="sub">по суткам: где недобирали план и когда</div><div class="chips" style="margin-top:8px">${[['oil','Добыча'],['sd','Сдача'],['steam','Пар'],['volga','Волжская'],['gasK','Каламкас (договор)'],['gasA','Попутный (ОТМ)']].map(([k,t])=>`<button class="cp ${(S.hk||'oil')===k?'on':''}" data-hk="${k}">${t}</button>`).join('')}</div>${heatYear(S.hk||'oil','home')}</div>
+    <div class="card" style="margin-top:12px"><h3>Год одним взглядом</h3><div class="sub">по суткам: где недобирали план и когда</div><div class="chips" style="margin-top:8px">${[['oil','Добыча'],['sd','Сдача'],['steam','Пар'],['volga','Волжская'],['gasK','Каламкас (договор)'],['gasA','Попутный (ОТМ)'],['inj','Закачка воды'],['ozpv','ОЗПВ']].map(([k,t])=>`<button class="cp ${(S.hk||'oil')===k?'on':''}" data-hk="${k}">${t}</button>`).join('')}</div>${heatYear(S.hk||'oil','home')}</div>
   <div class="sec">Что требует внимания <span class="pill">${ok} критичн. · ${wr} предупр.</span></div>
   <div class="card" style="margin-top:8px">${A.map(a=>`<div class="al ${a.lvl}"><div class="ic">${{b:'!',w:'▲',i:'i',g:'✓'}[a.lvl]}</div><div>${a.t}${a.s?`<div class="s">${a.s}</div>`:''}</div></div>`).join('')}</div>
   <div class="sec">Фонд скважин</div>
@@ -569,6 +608,8 @@ function vPpd(){
   <div class="sec">План · факт · отклонение</div><div class="card" style="margin-top:8px">${weeklyTable(['volga','ozpv'])}</div>
   <div class="card"><h3>Волжская вода: календарь года</h3>${heatYear('volga','vol')}</div>
   <div class="card"><h3>Опреснённая вода ОЗПВ: календарь года</h3>${heatYear('ozpv','ozp')}</div>
+  <div class="card"><h3>Закачка воды: календарь года</h3><div class="sub">по счётчику Siemens; плана по суткам нет — цвет относительно медианы месяца</div>${heatYear('inj','inj')}</div>
+  ${notesCard('volga','Волжская вода: примечания',10)}${notesCard('ozpv','ОЗПВ: примечания по дням',14)}
   <div class="grid g3">
    <div class="kc"><div class="nm">Закачка (замер по скв.)</div><div class="big num">${fmt(at(zam.v,i))}<small>м³</small></div><div class="pl">счётчик Siemens ${fmt(at(sie.v,i))}</div><div class="pl">${chip(at(sie.v,i)-at(zam.v,i),'расх. '+sgn(at(sie.v,i)-at(zam.v,i)),1)}</div></div>
    <div class="kc"><div class="nm">Законтурная / внутриконтурная</div><div class="big num" style="font-size:20px">${fmt(at(zk.v,i))} / ${fmt(at(vk.v,i))}</div><div class="pl">по замеру скважин, м³</div></div>
@@ -715,17 +756,17 @@ function bindView(){
 /* ---------- календарная тепловая карта: месяцы × дни (план/факт по суткам) ---------- */
 function hcCls(v,dp){ if(v==null) return 'hn'; if(!dp) return 'h3'; const r=v/dp; return r>=.98?'h3':r>=.93?'h2':r>=.85?'h1':'h0'; }
 function heatYear(key,id){ const s=D.series[key], M=curM(); if(!s) return '';
-  const rows=[]; for(let m=1;m<=M;m++){ const a=arr(key,m); if(!a.length) continue; const dp=(s.dayPlan||{})[m]; rows.push({m,a,dp}); }
+  const rows=[]; for(let m=1;m<=M;m++){ const a=arr(key,m); if(!a.length) continue; const dp=(s.dayPlan||{})[m]||(s.noPlan?medArr(a):0); rows.push({m,a,dp}); }
   if(!rows.length) return '';
   const head=`<div class="hm hh"><span></span><div class="cells">${Array.from({length:31},(_,i)=>`<i class="dh d2">${i+1}</i>`).join('')}</div><span></span></div>`;
-  const body=rows.map(({m,a,dp})=>{ const f=sum(a), pl=dp?dp*a.length:null, pc=pl?f/pl*100:null;
+  const body=rows.map(({m,a,dp})=>{ const f=sum(a), pl=dp?dp*a.length:null, pc=pl?f/pl*100:null; // для рядов без плана dp — медиана месяца
     return `<div class="hm"><span class="hl">${MS[m-1]}</span><div class="cells">${Array.from({length:31},(_,i)=>i<a.length?`<i class="${hcCls(a[i],dp)}" data-hc="${key}|${m}|${i}"></i>`:'<i class="hn" style="opacity:.25"></i>').join('')}</div><span class="hp num ${pc!=null&&pc<98?'bad':''}" style="flex-basis:44px">${pc!=null?fmt(pc,0)+'%':fmt(f/a.length,0)}</span></div>`; }).join('');
   return `<div class="hmw" id="hm-${id}">${head}${body}</div>
    <div class="lg" style="margin-top:8px"><span><i style="background:#8fd0b0"></i>≥98% плана</span><span><i style="background:#f2d27f"></i>93–98%</span><span><i style="background:#f0a070"></i>85–93%</span><span><i style="background:#e0584a"></i>&lt;85%</span></div>
    `; }
-function heatInfo(el){ const [key,m,i]=el.dataset.hc.split('|'); const s=D.series[key], a=arr(key,+m), v=a[+i], dp=(s.dayPlan||{})[m]; const dev=dp?v-dp:null, pc=dp?v/dp*100:null;
+function heatInfo(el){ const [key,m,i]=el.dataset.hc.split('|'); const s=D.series[key], a=arr(key,+m), v=a[+i], dp=(s.dayPlan||{})[m]||(s.noPlan?medArr(a):0), nt=notesOf(key==='gasK'||key==='gasA'?'gas':key,`${D.meta.year||+D.meta.date.slice(0,4)}-${String(m).padStart(2,'0')}-${String(+i+1).padStart(2,'0')}`); const dev=dp?v-dp:null, pc=dp?v/dp*100:null;
   openPop(`<div class="pd">${+i+1} ${MG[m-1]}</div><div class="pn">${esc(s.name)}</div><div class="pv num">${fmt(v)}<small> ${s.unit}</small></div>
-   <div class="pr"><span>План</span><b>${dp?fmt(dp):'—'}</b></div><div class="pr"><span>Отклонение</span><b class="${dev==null?'':dev<0?'bad':'good'}">${dev==null?'—':sgn(dev)+' ('+fmt(pc,1)+'%)'}</b></div>`); }
+   <div class="pr"><span>${s.noPlan?'Медиана месяца':'План'}</span><b>${dp?fmt(dp):'—'}</b></div><div class="pr"><span>Отклонение</span><b class="${dev==null?'':dev<0?'bad':'good'}">${dev==null?'—':sgn(dev)+' ('+fmt(pc,1)+'%)'}</b></div>${nt.length?`<div class="pnote"><b>Примечание:</b> ${nt.map(esc).join(' ✦ ')}</div>`:''}`); }
 function openPop(h){ let p=document.getElementById('pop'); if(!p){ p=document.createElement('div'); p.id='pop'; document.body.appendChild(p); p.addEventListener('click',()=>p.classList.remove('on')); } p.innerHTML=`<div class="pc">${h}<div class="ph2">нажмите, чтобы закрыть</div></div>`; p.classList.add('on'); }
 
 /* ======================= ГАЗ ======================= */
@@ -782,7 +823,8 @@ function vGas(){ const G=D.gas; if(!G||!Object.keys(G).length) return '<div clas
   <div class="card"><h3>Газ на 1 т пара, м³/т</h3><div class="sub">расход ППГ+МПГУ+СПГУ ÷ закачка пара. Рост — котлы тратят больше газа на тонну</div>${chart({labels:lab(uPts),tl:i=>lab(uPts)[i],series:[{n:'м³/т',c:C.violet,t:'line',v:uPts.map(x=>x.u),d:1},{n:'Норма',c:C.plan,t:'line',dash:1,v:uPts.map(()=>uBase)}],h:170,xt:7,pl:44})}</div>
   <div class="card"><h3>Давление газа на входе, кгс/см²</h3>${chart({labels:lb60,tl:i=>lb60[i],series:[{n:'АГРС-1',c:C.teal,t:'line',v:gFlat('in_a1_p',60).map(x=>x.v),d:1},{n:'АГРС-3',c:C.blue,t:'line',v:gFlat('in_a3_p',60).map(x=>x.v),d:1},{n:'АГРС-4',c:C.violet,t:'line',v:gFlat('in_a4_p',60).map(x=>x.v),d:1}],h:170,xt:7,pl:44})}</div>
   <div class="card"><h3>Расход на отопление и температура воздуха</h3><div class="sub">ЦТВС (посёлок), тыс. м³ и °C</div>${chart({labels:lb60,tl:i=>lb60[i],series:[{n:'ЦТВС, тыс. м³',c:C.bad,t:'line',v:gFlat('out_ctvs',60).map(x=>x.v==null?null:x.v/1000),d:1},{n:'t воздуха, °C',c:C.blue,t:'line',v:wk60,d:1}],h:170,xt:7,pl:44})}</div>
-  <div class="card"><h3>По месяцам, млн м³</h3><div class="tw"><table><thead><tr><th>Месяц</th><th>Приём</th><th>Расход</th><th>Попутный</th><th>Δ</th></tr></thead><tbody>${mrows.slice().reverse().map(r=>`<tr><td class="nm">${MR[r.m-1]}${r.m===lastM&&r.n<28?` <span class="pill">${r.n} дн.</span>`:''}</td><td class="num">${fmt(r.i/1e6,1)}</td><td class="num">${fmt(r.o/1e6,1)}</td><td class="num">${fmt(r.as/1e6,1)}</td><td class="num ${Math.abs(r.i-r.o)/r.i>0.015?'bad':''}">${sgn((r.i-r.o)/r.i*100,1)}%</td></tr>`).join('')}</tbody></table></div></div>`; }
+  <div class="card"><h3>По месяцам, млн м³</h3><div class="tw"><table><thead><tr><th>Месяц</th><th>Приём</th><th>Расход</th><th>Попутный</th><th>Δ</th></tr></thead><tbody>${mrows.slice().reverse().map(r=>`<tr><td class="nm">${MR[r.m-1]}${r.m===lastM&&r.n<28?` <span class="pill">${r.n} дн.</span>`:''}</td><td class="num">${fmt(r.i/1e6,1)}</td><td class="num">${fmt(r.o/1e6,1)}</td><td class="num">${fmt(r.as/1e6,1)}</td><td class="num ${Math.abs(r.i-r.o)/r.i>0.015?'bad':''}">${sgn((r.i-r.o)/r.i*100,1)}%</td></tr>`).join('')}</tbody></table></div></div>
+  ${notesCard('gas','Газ: примечания по дням',12)}`; }
 
 /* ======================= ПАР: остановки и недовыработка ======================= */
 const dfmt=s=>{ if(!s) return '—'; const [y,m,d]=s.split('-'); return `${+d} ${MG[+m-1]}`; };
@@ -881,7 +923,7 @@ const fdate=s=>s?`${s.slice(8,10)}.${s.slice(5,7)}.${s.slice(2,4)}`:'—';
 async function loadWS(){ if(WSLOAD)return; WSLOAD=true;
   try{ const r=await fetch('data/wellstatus.json?'+Date.now()); if(!r.ok)throw 0; WS=await r.json(); WS.wells.forEach(w=>{ w.loss=(w.c==='work'&&w.pn>0&&w.n!=null)?w.pn-w.n:0; }); }
   catch(e){ WSERR=true; }
-  if(S.tab==='wells') render(); }
+  if(S.tab==='wells'||S.tab==='home') render(); }
 const wAct=()=>WS.wells.filter(w=>w.c==='work');
 function wSum(L,k){ return L.reduce((s,w)=>s+(w[k]||0),0); }
 
@@ -1025,7 +1067,7 @@ function bindMore(){ const m=$('#wMore'); if(m) m.onclick=()=>{S.w.lim+=60;$('#w
 
 /* ======================= запуск ======================= */
 async function boot(){
-  try{ const r=await fetch('data.json?'+Date.now()); D=await r.json(); adaptUnits(); adaptGas(); }catch(e){ document.body.innerHTML='<div class="empty">Не удалось загрузить data.json</div>'; return; }
+  try{ const r=await fetch('data.json?'+Date.now()); D=await r.json(); adaptUnits(); adaptGas(); adaptInj(); }catch(e){ document.body.innerHTML='<div class="empty">Не удалось загрузить data.json</div>'; return; }
   const dd=D.meta.day; S.day=dd;
   $('#cvDate').textContent=`Сводка за ${dd} ${MG[D.meta.month-1]} ${D.meta.year}`;
   $('#cvK').innerHTML=['oil','sd','steam'].map(k=>{const x=K(k,dd); return `<div class="cv-k"><i>${x.name}</i><b class="num">${fmt(x.dayFact)}</b><small>${x.unit}</small></div>`}).join('');
