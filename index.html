@@ -346,12 +346,12 @@ function render(top){ document.querySelectorAll('#nav button').forEach(b=>b.clas
 /* ======================= ГЛАВНАЯ ======================= */
 const KP=['oil','sd','steam','volga','ozpv'];
 /* ---------- газ как показатель с планом: Каламкас и попутный (ОТМ / Договор) ---------- */
-function adaptGas(){ const GP=D.gasPlan; if(!D.gas||!GP) return; const Y=D.meta.year||+D.meta.date.slice(0,4), M=D.meta.month, dd=D.meta.day, mode=S.pm||'dog';
+function adaptGas(){ const GP=D.gasPlan; if(!D.gas||!GP) return; const Y=D.meta.year||+D.meta.date.slice(0,4), M=D.meta.month, dd=D.meta.day;
   const mk=(name,gk,plan)=>{ const s={name,unit:'м³',daily:{},dayPlan:{},monthPlan:{}}; for(let m=1;m<=12;m++){ if(m<=M) s.daily[m]=((D.gas[m]||{})[gk]||[]).map(v=>v||0); const pl=plan?plan[m-1]:null; s.monthPlan[m]=pl; s.dayPlan[m]=pl?pl/new Date(Y,m,0).getDate():null; }
     let yf=0,yp=0; for(let m=1;m<=M;m++){ yf+=sum(s.daily[m]||[]); if(plan) yp+=(m<M?plan[m-1]:s.dayPlan[m]*dd); }
     const sm={yearPlan:plan?sum(plan):null,ytdFact:yf,ytdPlan:plan?yp:null,ytdDev:plan?yf-yp:null}; return [s,sm]; };
-  [D.series.gasA,D.summary.gasA]=mk('Попутный газ ГКУ','in_assoc',GP.assoc);
-  [D.series.gasK,D.summary.gasK]=mk('Газ Каламкас','in_kal',mode==='dog'?GP.kal_dog:GP.kal_otm);
+  [D.series.gasA,D.summary.gasA]=mk('Попутный газ (ОТМ)','in_assoc',GP.assoc);
+  [D.series.gasK,D.summary.gasK]=mk('Газ Каламкас (договор)','in_kal',GP.kal_dog);
 }
 const KPG=['gasK','gasA'];
 function pmChips(){ const m=S.pm||'dog'; return `<div class="chips" style="margin:4px 0 8px"><span class="mut" style="font-size:12px;align-self:center">План газа:</span>${[['otm','ОТМ'],['dog','Договор']].map(([k,t])=>`<button class="cp ${m===k?'on':''}" data-pm="${k}">${t}</button>`).join('')}</div>`; }
@@ -394,8 +394,8 @@ function alerts(){
   if(!A.length) add('g','Критичных отклонений нет','');
   const ord={b:0,w:1,i:2,g:3}; return A.sort((a,b)=>ord[a.lvl]-ord[b.lvl]);
 }
-function weeklyTable(){
-  const rows=[['oil','Добыча нефти, т'],['sd','Сдача нефти, т'],['bitum','Сдача нефти на битум, т'],['steam','Закачка пара, т'],['volga','Волжская вода, м³'],['ozpv','Опресн. вода ОЗПВ, м³'],['gasK','Газ Каламкас, м³'],['gasA','Попутный газ ГКУ, м³']];
+function weeklyTable(only){
+  let rows=[['oil','Добыча нефти, т'],['sd','Сдача нефти, т'],['bitum','Сдача нефти на битум, т'],['steam','Закачка пара, т'],['volga','Волжская вода, м³'],['ozpv','Опресн. вода ОЗПВ, м³'],['gasK','Газ Каламкас, договор, м³'],['gasA','Попутный газ, ОТМ, м³']]; if(only) rows=rows.filter(r=>only.includes(r[0]));
   const body=rows.map(([key,nm])=>{ let k; if(key==='bitum'){ const b=D.summary.bitum; k={mtdFact:b.mtdFact,mtdPlan:0,mtdDev:b.mtdFact,monthPlan:null,yearPlan:null,ytdPlan:null,ytdFact:b.ytdFact,ytdDev:null}; } else k=K(key,S.day);
     const cl=v=>v==null?'':(v<0?'bad':'good');
     return `<tr class="clk" data-k="${key}"><td class="nm">${nm}</td><td class="num">${fmt(k.monthPlan)}</td><td class="num">${k.mtdPlan?fmt(k.mtdPlan):'—'}</td><td class="num"><b>${fmt(k.mtdFact)}</b></td><td class="num ${k.mtdPlan?cl(k.mtdDev):''}"><b>${k.mtdPlan?sgn(k.mtdDev):'—'}</b></td>
@@ -408,8 +408,8 @@ function vHome(){
   return `<div class="sec">Ключевые показатели · ${S.day} ${MG[M-1]}</div>
   <div class="grid g3">${KP.concat(KPG).map(kcard).join('')}
    <button class="kc" data-go="idle"><div class="nm"><span>Простой добывающих</span>${chip(prevDelta(idle,i),sgn(prevDelta(idle,i)),true)}</div><div class="big num">${idle}<small>скв.</small></div><div class="pl">потери нефти ${fmt(idq,1)} т/сут</div>${spark(D.idleProd[M]?Array.from({length:S.day},(_,j)=>idleTotal(M,j)).slice(-14):[],null,C.bad)}<div class="mt"><span>действующий фонд ${fmt(at(fp('active',M),i))}</span><b>${fmt(at(fp('working',M),i))} в работе</b></div></button></div>
-    <div class="sec">План · факт · отклонение</div><div class="card" style="margin-top:8px">${pmChips()}${weeklyTable()}</div>
-    <div class="card" style="margin-top:12px"><h3>Год одним взглядом</h3><div class="sub">по суткам: где недобирали план и когда</div><div class="chips" style="margin-top:8px">${[['oil','Добыча'],['sd','Сдача'],['steam','Пар'],['volga','Волжская'],['gasK','Каламкас'],['gasA','Попутный']].map(([k,t])=>`<button class="cp ${(S.hk||'oil')===k?'on':''}" data-hk="${k}">${t}</button>`).join('')}</div>${heatYear(S.hk||'oil','home')}</div>
+    <div class="sec">План · факт · отклонение</div><div class="card" style="margin-top:8px">${weeklyTable()}</div>
+    <div class="card" style="margin-top:12px"><h3>Год одним взглядом</h3><div class="sub">по суткам: где недобирали план и когда</div><div class="chips" style="margin-top:8px">${[['oil','Добыча'],['sd','Сдача'],['steam','Пар'],['volga','Волжская'],['gasK','Каламкас (договор)'],['gasA','Попутный (ОТМ)']].map(([k,t])=>`<button class="cp ${(S.hk||'oil')===k?'on':''}" data-hk="${k}">${t}</button>`).join('')}</div>${heatYear(S.hk||'oil','home')}</div>
   <div class="sec">Что требует внимания <span class="pill">${ok} критичн. · ${wr} предупр.</span></div>
   <div class="card" style="margin-top:8px">${A.map(a=>`<div class="al ${a.lvl}"><div class="ic">${{b:'!',w:'▲',i:'i',g:'✓'}[a.lvl]}</div><div>${a.t}${a.s?`<div class="s">${a.s}</div>`:''}</div></div>`).join('')}</div>
   <div class="sec">Фонд скважин</div>
@@ -453,13 +453,14 @@ function vOil(){
   const tab=Array.from({length:Math.min(10,S.day)},(_,j)=>S.day-1-j).map(j=>{ const f=at(arr('oil',M),j),p=o1.dayPlan[M],sd=at(arr('sd',M),j),sp=o2.dayPlan[M]; return `<tr><td class="nm">${j+1} ${MS[M-1]}</td><td class="num"><b>${fmt(f)}</b></td><td class="num">${fmt(p)}</td><td class="num ${f<p?'bad':'good'}">${sgn(f-p)}</td><td class="num"><b>${fmt(sd)}</b></td><td class="num ${sd<sp?'bad':'good'}">${sgn(sd-sp)}</td></tr>`; }).join('');
   const ytdA=mons.map(j=>sum(arr('oil',j))), ytdP=mons.map(j=>j===M?o1.dayPlan[M]*arr('oil',M).length:o1.monthPlan[j]);
   return `<div class="sec">Добыча и сдача нефти</div>
+  <div class="card" style="margin-top:8px"><h3>${D.series.oil.name}: календарь года</h3><div class="sub">каждый квадрат — сутки; цвет — выполнение суточного плана. Нажмите день</div>${heatYear('oil','oilT')}</div>
+  <div class="sec">План · факт · отклонение</div><div class="card" style="margin-top:8px">${weeklyTable(['oil','sd','bitum'])}</div>
   <div class="grid g2w">${['oil','sd'].map(kcard).join('')}</div>
   <div class="card"><div class="row" style="display:flex;justify-content:space-between;align-items:center"><h3>${s.name} по дням</h3>
     <div class="seg" id="okSeg"><button data-ok="oil" class="${key==='oil'?'on':''}">Добыча</button><button data-ok="sd" class="${key==='sd'?'on':''}">Сдача</button></div></div>
     ${monthSelector('oil',m)}
     ${chart({labels,series:[{n:'Факт',c:key==='oil'?C.fact:C.blue,t:'bar',v:a,cf:v=>dp&&v<dp*.97?C.bad:(key==='oil'?C.fact:C.blue)},{n:'План',c:C.plan,t:'line',dash:1,v:a.map(()=>dp)}],h:230,tl:i=>`${i+1} ${MG[m-1]}`})}
     <div class="note">Красным — сутки ниже плана более чем на 3%.</div></div>
-  <div class="card"><h3>${s.name}: календарь года</h3><div class="sub">каждый квадрат — сутки; цвет — выполнение суточного плана</div>${heatYear(key,'oil')}</div>
   <div class="card"><h3>Добыча по месяцам: план и факт</h3>${chart({labels:mons.map(j=>MS[j-1]),series:[{n:'Факт',c:C.fact,t:'bar',v:ytdA,cf:(v,i)=>ytdP[i]&&v<ytdP[i]*.98?C.bad:C.fact},{n:'План',c:C.plan,t:'line',v:ytdP}],h:220,extra:i=>`<div style="margin-top:3px">Откл.: <b style="display:inline">${sgn(ytdA[i]-ytdP[i])}</b></div>`})}</div>
   <div class="sec">Последние сутки</div>
   <div class="card" style="margin-top:8px"><div class="tw"><table><thead><tr><th>Дата</th><th>Добыча</th><th>План</th><th>Откл.</th><th>Сдача</th><th>Откл.</th></tr></thead><tbody>${tab}</tbody></table></div></div>
@@ -528,6 +529,9 @@ function vPpd(){
   const press=R.filter(r=>/^Р\.кол/i.test(r.l.split(' · ').pop()));
   const tr=(r)=>{ const v=at(r.v,i),p=at(r.v,i-1); const avg=sum(r.v)/Math.max(1,r.v.length); return `<tr><td class="nm">${cleanL(r.l)}</td><td class="num"><b>${fmt(v,v<100&&v%1?1:0)}</b></td><td class="num ${v<p?'bad':v>p?'good':''}">${p!=null?sgn(v-p,v<100&&v%1?1:0):'—'}</td><td class="num">${fmt(avg,0)}</td></tr>`; };
   return `<div class="sec">Закачка воды в пласт · ${S.day} ${MG[M-1]}</div>
+  <div class="sec">План · факт · отклонение</div><div class="card" style="margin-top:8px">${weeklyTable(['volga','ozpv'])}</div>
+  <div class="card"><h3>Волжская вода: календарь года</h3>${heatYear('volga','vol')}</div>
+  <div class="card"><h3>Опреснённая вода ОЗПВ: календарь года</h3>${heatYear('ozpv','ozp')}</div>
   <div class="grid g3">
    <div class="kc"><div class="nm">Закачка (замер по скв.)</div><div class="big num">${fmt(at(zam.v,i))}<small>м³</small></div><div class="pl">счётчик Siemens ${fmt(at(sie.v,i))}</div><div class="pl">${chip(at(sie.v,i)-at(zam.v,i),'расх. '+sgn(at(sie.v,i)-at(zam.v,i)),1)}</div></div>
    <div class="kc"><div class="nm">Законтурная / внутриконтурная</div><div class="big num" style="font-size:20px">${fmt(at(zk.v,i))} / ${fmt(at(vk.v,i))}</div><div class="pl">по замеру скважин, м³</div></div>
@@ -561,7 +565,7 @@ function hmCls(v,ref){ if(!v) return 'h0'; if(!ref) return 'h3'; const r=v/ref; 
 function vHeat(){ const U=D.units||[]; if(!U.length) return '';
   const N=30, kinds=[['МПГУ-23т','МПГУ-23т (ППГ-3/4)'],['СПГУ-18тн','СПГУ-18тн'],['МПГУ-11тн','МПГУ-11тн']];
   const ser=U.map(u=>uSeries(u,N)); const days=ser[0].map(x=>x);
-  const head=`<div class="hm hh"><span></span><div class="cells">${days.map((x,i)=>`<i class="dh">${(i===0||i===days.length-1||x.d===1||x.d%10===0)?x.d:''}</i>`).join('')}</div><span></span></div>`;
+  const head=`<div class="hm hh"><span></span><div class="cells">${days.map((x,i)=>`<i class="dh d2">${x.d}</i>`).join('')}</div><span></span></div>`;
   const rows=kinds.map(([k,t])=>{ const ix=U.map((u,j)=>j).filter(j=>U[j].kind===k); if(!ix.length) return '';
     return `<div class="hk">${t}</div>`+ix.map(j=>{ const u=U[j], st=u.st||{}; const cur=st.status;
       return `<div class="hm" data-u="${j}"><span class="hl ${cur==='stop'?'bad':cur==='low'?'warn':''}">№${u.no}${u.where?`<em>${u.where.replace('ППГ-','П')}</em>`:''}</span><div class="cells">${ser[j].map(x=>`<i class="${hmCls(x.v,st.ref)}"></i>`).join('')}</div><span class="hp num">${fmt(st.steam)}</span></div>`; }).join(''); }).join('');
@@ -583,7 +587,9 @@ function vSteam(){
   const parts=[{t:'ППГ-3,4 (большие котлы)',v:at(ppg[0].v,i),c:C.fact},{t:'СПГУ-18тн',v:at(sp[0].v,i),c:C.blue},{t:'МПГУ-11тн',v:at(mp[0].v,i),c:C.violet}];
   const cnt={ok:0,mid:0,low:0,off:0}; U.forEach(u=>cnt[unitClass(u)]++);
   const sumU=sum(U.map(u=>u.steam)), nomU=sum(U.map(u=>u.nominal));
-  return `<div class="sec">Закачка пара · ${S.day} ${MG[M-1]}</div>
+  return `<div class="sec">Закачка пара · ${S.day} ${MG[M-1]} <span class="pill">сводка № 8</span></div>
+  ${vHeat()}
+  <div class="sec">План · факт · отклонение</div><div class="card" style="margin-top:8px">${weeklyTable(['steam'])}</div>
   ${steamIssues()}
   <div class="grid g3">${kcard('steam')}
    <div class="kc"><div class="nm">Скважин под паром (ППГ)</div><div class="big num">${at(ww,i)}<small>из ${at(wa,i)}</small></div><div class="pl">загрузка ${fmt(pct(at(ww,i),at(wa,i)),0)}% ${chip(at(ww,i)-at(ww,i-1),sgn(at(ww,i)-at(ww,i-1)))}</div><div class="bar ${pct(at(ww,i),at(wa,i))<85?'warn':''}"><i style="width:${pct(at(ww,i),at(wa,i))}%"></i></div></div>
@@ -591,8 +597,7 @@ function vSteam(){
   <div class="card"><h3>Источники пара за сутки</h3><div class="sub">всего ${fmt(sum(parts.map(p=>p.v)))} т</div><div style="margin-top:8px">${hbars(parts.map(p=>({t:p.t,v:p.v,vt:fmt(p.v)+' т',vs:fmt(pct(p.v,sum(parts.map(x=>x.v))),0)+'%',c:p.c})))}</div></div>
   <div class="card"><h3>Закачка пара по дням</h3>${monthSelector('st',m)}${(()=>{const a=arr('steam',m),dp=D.series.steam.dayPlan[m]; return chart({labels:a.map((_,j)=>j+1),series:[{n:'Факт',c:C.violet,t:'bar',v:a,cf:v=>v<dp*.97?C.bad:C.violet},{n:'План',c:C.plan,t:'line',dash:1,v:a.map(()=>dp)}],h:220,tl:j=>`${j+1} ${MG[m-1]}`})})()}</div>
   <div class="card"><h3>Сухость пара, %</h3>${chart({labels:dry[0].v.map((_,j)=>j+1),series:dry,h:200,tl:j=>`${j+1} ${MG[m-1]}`,vf:v=>fmt(v,1)+'%'})}<div class="note">ППГ: ${fmt(at(ppg[1].v,i),1)}%, T пара ${fmt(at(ppg[2].v,i),0)}°C, P пара ${fmt(at(ppg[3].v,i),1)} атм · СПГУ: ${fmt(at(sp[1].v,i),1)}%, ${fmt(at(sp[3].v,i),1)} атм · МПГУ: ${fmt(at(mp[1].v,i),1)}%.</div></div>
-  <div class="sec">Парогенераторы на ${D.meta.day} ${MG[M-1]} <span class="pill">сводка № 8</span></div>
-  ${vHeat()}
+  <div class="sec">Парогенераторы на ${D.meta.day} ${MG[M-1]}</div>
   <div class="card"><h3>Закачка пара: календарь года</h3>${heatYear('steam','steam')}</div>
   <div class="card" style="margin-top:8px"><h3>Состояние установок</h3><div class="sub">суточная закачка пара к паспортной (т/ч × 24)</div>
    <div class="lg" style="margin-top:8px"><span><i style="background:#bfe3d1"></i>≥90% — норма: ${cnt.ok}</span><span><i style="background:#f0d9a2"></i>70–90%: ${cnt.mid}</span><span><i style="background:#f3c3a8"></i>&lt;70%: ${cnt.low}</span><span><i style="background:#f2b9b0"></i>остановлен: ${cnt.off}</span></div>
@@ -602,13 +607,14 @@ function vSteam(){
   <div class="card"><h3>Скважины ППГ в простое</h3>${chart({labels:(G['ППГ_stop'][m]||[])[0]?.v.map((_,j)=>j+1)||[],series:(G['ППГ_stop'][m]||[]).slice(1).map((r,j)=>({n:cleanL(r.l).replace('Остановлены на ',''),c:[C.bad,C.blue,C.plan][j],t:'line',v:r.v})),h:190,zero:0,tl:j=>`${j+1} ${MG[m-1]}`})}</div>`;
 }
 function showUnit(ix){ const u=D.units[ix], st=u.st||{}, nom=NOM[u.kind]; const ser=uSeries(u,60);
-  const note=[]; if(st.status==='stop') note.push(`Не вырабатывает пар ${st.streak} дн. (с ${dfmt(st.since)}), последняя рабочая выработка ${fmt(st.lastRun)} т/сут.`); if(st.status==='low') note.push(`Ниже типового ${st.streak} дн. (с ${dfmt(st.since)}): недодано ${fmt(st.loss)} т/сут.`); if(st.dry14&&st.dry14<60) note.push('Сухость ниже 60% — пар влажный, эффективность прогрева снижена.'); if(st.steam&&st.hours===0) note.push('Часы работы = 0 при ненулевой выработке — проверить данные.'); if(u.why) note.push('Примечание рапорта: '+esc(u.why)+(u.whyDate?` (${dfmt(u.whyDate)})`:''));
+  const note=[]; if(st.status==='stop') note.push(`Не вырабатывает пар ${st.streak} дн. (с ${dfmt(st.since)}), последняя рабочая выработка ${fmt(st.lastRun)} т/сут.`); if(st.status==='low') note.push(`Ниже типового ${st.streak} дн. (с ${dfmt(st.since)}): недодано ${fmt(st.loss)} т/сут.`); if(st.dry14&&st.dry14<60) note.push('Сухость ниже 60% — пар влажный, эффективность прогрева снижена.'); if(st.steam&&st.hours===0) note.push('Часы работы = 0 при ненулевой выработке — проверить данные.');
   const dry=ser.map(x=>x.dr||null), hasDry=dry.some(Boolean);
   openSheet(`<h3 style="font-size:19px;margin:6px 34px 2px 0">${u.id}</h3><div class="sub mut">${u.where||''} · паспорт ${nom} т/сут</div>
   <div class="grid" style="margin-top:12px"><div class="kc"><div class="nm">Закачка пара</div><div class="big num">${fmt(st.steam)}<small>т/сут</small></div><div class="pl">типовая ${fmt(st.ref)} · паспорт ${fmt(pct(st.steam,nom),0)}%</div></div>
   <div class="kc"><div class="nm">Сухость</div><div class="big num">${st.dry?fmt(st.dry,1):'—'}<small>%</small></div><div class="pl">14 дн.: ${st.dry14?fmt(st.dry14,1)+'%':'—'}</div></div><div class="kc"><div class="nm">Отработано</div><div class="big num">${st.hours??'—'}<small>ч</small></div></div>
   <div class="kc"><div class="nm">Недодано в месяце</div><div class="big num">${fmt(st.lostMonth)}<small>т</small></div><div class="pl">${st.zeroDaysMonth} дн. простоя · ${st.lowDaysMonth} дн. ниже типового</div></div></div>
   ${note.length?`<div class="card">${note.map(n=>`<div class="al w"><div class="ic">▲</div><div>${n}</div></div>`).join('')}</div>`:''}
+  ${uNotes(u).length?`<div class="card"><h3>Примечания по дням</h3><div class="sub">из ячеек листа установки (как внесли операторы)</div>${uNotes(u).slice(-14).reverse().map(([d,t])=>`<div class="al i"><div class="ic" style="width:auto;min-width:46px;font-size:11px">${dfmt(d)}</div><div>${t.map(esc).join('<br>')}</div></div>`).join('')}</div>`:''}
   <div class="card"><h3>Выработка за 60 суток</h3>${chart({labels:ser.map(x=>x.d),series:[{n:'Выработка',c:C.violet,t:'bar',v:ser.map(x=>x.v),cf:(v)=>!v?C.bad:v<(st.ref||0)*.95?C.plan:C.violet},{n:'Типовая',c:C.plan,t:'line',dash:1,v:ser.map(()=>st.ref)}],h:200,zero:0,tl:k=>`${ser[k].d} ${MG[ser[k].mo-1]}`})}</div>
   ${(()=>{ const pg=[]; Object.keys(u.m).map(Number).sort((a,b)=>a-b).forEach(mo=>((u.m[mo]||{}).pg||[]).forEach((v,i)=>pg.push({mo,d:i+1,v}))); const q=pg.slice(-60); return q.filter(x=>x.v).length>5?`<div class="card"><h3>Давление газа перед котлом, кгс/см²</h3><div class="sub">просадка давления газа — частая причина недовыработки пара</div>${chart({labels:q.map(x=>x.d),series:[{n:'Р газа',c:C.teal,t:'line',v:q.map(x=>x.v||null),d:1}],h:150,tl:k=>`${q[k].d} ${MG[q[k].mo-1]}`})}</div>`:''; })()}
   ${hasDry?`<div class="card"><h3>Сухость пара, %</h3>${chart({labels:ser.map(x=>x.d),series:[{n:'Сухость',c:C.blue,t:'line',v:dry}],h:150,tl:k=>`${ser[k].d} ${MG[ser[k].mo-1]}`,vf:v=>fmt(v,1)+'%'})}</div>`:''}`); }
@@ -663,7 +669,6 @@ function bindView(){
   v.querySelectorAll('[data-u]').forEach(b=>b.addEventListener('click',()=>showUnit(+b.dataset.u)));
   v.querySelectorAll('[data-kr]').forEach(b=>b.addEventListener('click',()=>showKr(+b.dataset.kr)));
   v.querySelectorAll('[data-hc]').forEach(b=>b.addEventListener('click',()=>heatInfo(b)));
-  v.querySelectorAll('[data-pm]').forEach(b=>b.addEventListener('click',()=>{S.pm=b.dataset.pm;adaptGas();const y=scrollY;render();scrollTo(0,y)}));
   v.querySelectorAll('[data-hk]').forEach(b=>b.addEventListener('click',()=>{S.hk=b.dataset.hk;const y=scrollY;render();scrollTo(0,y)}));
 }
 
@@ -720,11 +725,10 @@ function vGas(){ const G=D.gas; if(!G||!Object.keys(G).length) return '<div clas
   const uPts=steam.slice(-60);
   const wk60=T60.map(x=>{ const k=`2026-${String(x.m).padStart(2,'0')}-${String(x.d).padStart(2,'0')}`; return wx[k]?wx[k].t:null; });
   return `<div class="sec">Газ · ${D.meta.day} ${MG[M-1]} <span class="pill">сводка № 8</span></div>
-  ${pmChips()}
   <div class="grid g3">${(()=>{ const pk=(key)=>{ const k=K(key,S.day); const p=k.dayPlan?(k.dayFact/k.dayPlan*100-100):null; return [k,p]; };
     const [kk,pkp]=pk('gasK'), [ka,pap]=pk('gasA'); const ag=(n,k)=>kc(n,gm(val(k)),'млн м³',`давл. ${fmt(val(k+'_p'),1)} кгс · ${fmt(val(k+'_t'),0)} °C`,chip(val(k)-val(k,1),sgn((val(k)-val(k,1))/1000,0)+' тыс',true));
-    return kc('Газ Каламкас',gm(val('in_kal')),'млн м³',kk.dayPlan?`план ${gm(kk.dayPlan)} · с нач. мес. ${sgn(kk.mtdDev/1e6,2)} млн`:'план ОТМ не задан',pkp!=null?chip(pkp,sgn(pkp,1)+'%'):'')+
-    kc('Попутный газ ГКУ',gm(val('in_assoc')),'млн м³',ka.dayPlan?`план ${gm(ka.dayPlan)} · с нач. мес. ${sgn(ka.mtdDev/1e6,2)} млн`:'',pap!=null?chip(pap,sgn(pap,1)+'%'):'')+
+    return kc('Газ Каламкас, договор',gm(val('in_kal')),'млн м³',kk.dayPlan?`договор ${gm(kk.dayPlan)} · с нач. мес. ${sgn(kk.mtdDev/1e6,2)} млн`:'',pkp!=null?chip(pkp,sgn(pkp,1)+'%'):'')+
+    kc('Попутный газ, ОТМ',gm(val('in_assoc')),'млн м³',ka.dayPlan?`ОТМ ${gm(ka.dayPlan)} · с нач. мес. ${sgn(ka.mtdDev/1e6,2)} млн`:'',pap!=null?chip(pap,sgn(pap,1)+'%'):'')+
     kc('Расход газа',gm(outV),'млн м³',`на пар ${gm(boil)} (${fmt(boil/outV*100,0)}%)`,chip(outV-val('out_total',1),sgn((outV-val('out_total',1))/1000,0)+' тыс',true))+
     ag('АГРС-1','in_a1')+ag('АГРС-3','in_a3')+ag('АГРС-4','in_a4')+
     kc('Газ на 1 т пара',fmt(uNow,1),'м³/т',`норма ${fmt(uBase,1)} · неделя ${fmt(u7,1)}`,uNow&&uBase?chip(uNow/uBase*100-100,sgn(uNow/uBase*100-100,1)+'%',true):'')+
@@ -734,7 +738,7 @@ function vGas(){ const G=D.gas; if(!G||!Object.keys(G).length) return '<div clas
    <div class="lg" style="margin-top:8px"><span><i style="background:#8fd0b0"></i>±10%</span><span><i style="background:#f2d27f"></i>±10–25%</span><span><i style="background:#f0a070"></i>больше ±25%</span><span><i style="background:#e0584a"></i>нет газа</span></div>
    <div class="hmw">${head}${hm}</div></div>
   <div class="card"><h3>Приём и расход, млн м³/сут</h3>${chart({labels:lb60,tl:i=>lb60[i],series:[{n:'Приём',c:C.blue,t:'line',v:T60.map(x=>x.v/1e6),d:2},{n:'Расход',c:C.fact,t:'line',v:O60.map(x=>x.v/1e6),d:2}],h:200,xt:7,pl:44,yf:v=>fmt(v,2)})}</div>
-  <div class="card"><h3>Источники: Каламкас и попутный газ, млн м³/сут</h3><div class="sub">пунктиром — суточный план выбранного режима</div>${chart({labels:lb60,tl:i=>lb60[i],series:[{n:'Каламкас',c:C.teal,t:'line',v:gFlat('in_kal',60).map(x=>x.v/1e6),d:2},{n:'Попутный ГКУ',c:C.violet,t:'line',v:gFlat('in_assoc',60).map(x=>x.v/1e6),d:2}].concat(D.series.gasK&&D.series.gasK.dayPlan[M]?[{n:'План Каламкас',c:C.plan,t:'line',dash:1,v:T60.map(()=>D.series.gasK.dayPlan[M]/1e6)}]:[]),h:190,xt:7,pl:44,yf:v=>fmt(v,2)})}</div>
+  <div class="card"><h3>Источники: Каламкас и попутный газ, млн м³/сут</h3><div class="sub">пунктиром — суточный договорной план Каламкас</div>${chart({labels:lb60,tl:i=>lb60[i],series:[{n:'Каламкас',c:C.teal,t:'line',v:gFlat('in_kal',60).map(x=>x.v/1e6),d:2},{n:'Попутный ГКУ',c:C.violet,t:'line',v:gFlat('in_assoc',60).map(x=>x.v/1e6),d:2}].concat(D.series.gasK&&D.series.gasK.dayPlan[M]?[{n:'Договор Каламкас',c:C.plan,t:'line',dash:1,v:T60.map(()=>D.series.gasK.dayPlan[M]/1e6)}]:[]),h:190,xt:7,pl:44,yf:v=>fmt(v,2)})}</div>
   <div class="card"><h3>АГРС-1, АГРС-3, АГРС-4 — подача, тыс. м³/сут</h3>${chart({labels:lb60,tl:i=>lb60[i],series:[{n:'АГРС-1',c:C.teal,t:'line',v:gFlat('in_a1',60).map(x=>x.v/1e3),d:0},{n:'АГРС-3',c:C.blue,t:'line',v:gFlat('in_a3',60).map(x=>x.v/1e3),d:0},{n:'АГРС-4',c:C.violet,t:'line',v:gFlat('in_a4',60).map(x=>x.v/1e3),d:0}],h:190,xt:7,pl:44})}</div>
   <div class="card"><h3>Газ на 1 т пара, м³/т</h3><div class="sub">расход ППГ+МПГУ+СПГУ ÷ закачка пара. Рост — котлы тратят больше газа на тонну</div>${chart({labels:lab(uPts),tl:i=>lab(uPts)[i],series:[{n:'м³/т',c:C.violet,t:'line',v:uPts.map(x=>x.u),d:1},{n:'Норма',c:C.plan,t:'line',dash:1,v:uPts.map(()=>uBase)}],h:170,xt:7,pl:44})}</div>
   <div class="card"><h3>Давление газа на входе, кгс/см²</h3>${chart({labels:lb60,tl:i=>lb60[i],series:[{n:'АГРС-1',c:C.teal,t:'line',v:gFlat('in_a1_p',60).map(x=>x.v),d:1},{n:'АГРС-3',c:C.blue,t:'line',v:gFlat('in_a3_p',60).map(x=>x.v),d:1},{n:'АГРС-4',c:C.violet,t:'line',v:gFlat('in_a4_p',60).map(x=>x.v),d:1}],h:170,xt:7,pl:44})}</div>
@@ -746,6 +750,13 @@ const dfmt=s=>{ if(!s) return '—'; const [y,m,d]=s.split('-'); return `${+d} $
 const unitShort=n=>n.replace(/-\d+тн?\./,'').replace('.','').replace(/\s+/g,' ');
 function grp(low){ const out=[], key={}; low.forEach(x=>{ const k=!x.why&&x.kind+'|'+x.steam; if(k&&key[k]){ key[k].names.push(x.name); } else { const y={...x,names:[x.name]}; out.push(y); if(k) key[k]=y; } });
   return out.map(y=>y.names.length>1?{...y,name:y.kind.replace('т','т')+' '+y.names.map(n=>'№'+n.split('№')[1].trim()).join(', '),loss:y.loss*y.names.length,_n:y.names.length}:y); }
+
+function uNotes(u){ return Object.entries(u.notes||{}).sort((a,b)=>a[0]<b[0]?-1:1); }
+function unitWhy(u){ const st=u.st||{}, N=uNotes(u); if(!N.length||!st.since) return u.why?{t:u.why,d:null}:null;
+  const t0=new Date(st.since).getTime(), win=N.filter(([d])=>{ const t=new Date(d).getTime(); return t>=t0-864e5&&t<=t0+2*864e5; });
+  const pick=win.length?win:N.filter(([d])=>d>=st.since).slice(-1);
+  if(pick.length){ const tx=[...new Set(pick.flatMap(x=>x[1]))].join(' ✦ '); return {t:tx,d:pick[0][0]}; }
+  return u.why?{t:u.why,d:null}:null; }
 function steamIssues(){
   const U=D.units; if(!U||!U.length) return '';
   if(S.day!==D.meta.day) return `<div class="note">Остановки и недовыработка показаны на дату последней сводки (${D.meta.day} ${MG[curM()-1]}).</div>`;
@@ -753,10 +764,10 @@ function steamIssues(){
   const stop=I.filter(x=>x.status==='stop').sort((a,b)=>b.streak-a.streak), low=I.filter(x=>x.status==='low').sort((a,b)=>b.loss-a.loss);
   const loss=sum(I.map(x=>x.loss)), dp=D.series.steam.dayPlan[curM()];
   const rec=[]; const nm=x=>unitShort(x.u.id.replace(' №','. №'));
-  stop.forEach(x=>rec.push(`<b>${nm(x)}</b> не даёт пар ${x.streak} дн. (с ${dfmt(x.since)}): потеря ~${fmt(x.loss)} т/сут${dp?` (${fmt(x.loss/dp*100,1)}% суточного плана)`:''}. ${x.u.why?'':'Причина в рапорте не указана — '}уточнить у ЦДН срок возврата в работу.`));
+  stop.forEach(x=>rec.push(`<b>${nm(x)}</b> не даёт пар ${x.streak} дн. (с ${dfmt(x.since)}): потеря ~${fmt(x.loss)} т/сут${dp?` (${fmt(x.loss/dp*100,1)}% суточного плана)`:''}. ${unitWhy(x.u)?`Причина (${esc(unitWhy(x.u).t)}). `:'Причина в примечаниях не указана — '}уточнить у ЦДН срок возврата в работу.`));
   const chron=low.filter(x=>x.streak>=14);
   chron.forEach(x=>{ const sr=uSeries(x.u,14).map(q=>q.v), flat=sr.length>=10&&(Math.max(...sr)-Math.min(...sr))<=Math.max(...sr)*.02;
-    if(flat){ rec.push(`<b>${nm(x)}</b> уже ${x.streak} дн. (с ${dfmt(x.since)}) выдаёт ровно ${fmt(x.steam)} т/сут вместо ${fmt(x.ref)} — так работает ограничение, а не случайные сбои. Выяснить причину (ремонт, давление газа, решение по режиму) и либо вернуть паспортную выработку, либо принять ${fmt(x.steam)} как новую норму в плане.`); return; }
+    if(flat){ const w=unitWhy(x.u); rec.push(`<b>${nm(x)}</b> уже ${x.streak} дн. (с ${dfmt(x.since)}) выдаёт ровно ${fmt(x.steam)} т/сут вместо ${fmt(x.ref)} — это режим ограничения, а не случайные сбои.${w?` Причина в примечании: «${esc(w.t)}».`:' Причина в примечаниях не найдена — уточнить у оператора.'} Решить: вернуть паспортную выработку или закрепить ${fmt(x.steam)} как новую норму.`); return; }
     rec.push(`<b>${nm(x)}</b> работает ниже типового уже ${x.streak} дн. (с ${dfmt(x.since)}): ${fmt(x.steam)} вместо ${fmt(x.ref)} т/сут, за месяц недодано ~${fmt(x.lostMonth)} т. Длительная просадка — запросить причину (ремонт/ограничение по давлению/сухости) и сроки восстановления.`);});
   const fresh=low.filter(x=>x.streak<14&&x.loss>=30);
   if(fresh.length) rec.push(`Просадка за последние сутки: ${fresh.map(x=>`<b>${nm(x)}</b> −${fmt(x.loss)} т`).join(', ')}${fresh.some(x=>x.u.why)?' — причины указаны в карточках выше (остановки внутри суток, КИПиА, сальники).':'.'} Если повторяется 2–3 дня подряд — переводить в «проблемные».`);
@@ -767,7 +778,7 @@ function steamIssues(){
     return `<div class="iss ${stp?'b':'w'}" data-u="${U.indexOf(x.u)}"><div class="im"><div class="in">${stp?'ОСТАНОВЛЕН':x.streak>=14?'ДЛИТЕЛЬНО НИЖЕ':'НИЖЕ ТИПОВОГО'}</div><div class="big num">${x.streak}<small> дн.</small></div></div>
       <div class="ib"><b>${x.u.id}</b>${x.u.where?` · ${x.u.where}`:''}
       <div class="s">${stp?`не вырабатывает пар с ${dfmt(x.since)}`:`${fmt(x.steam)} т/сут вместо типовых ${fmt(x.ref)} (−${fmt(x.loss)}) · с ${dfmt(x.since)}`}</div>
-      <div class="why"><span>Причина:</span> ${x.u.why?esc(x.u.why):'<i>в рапорте не указана</i>'}</div></div></div>`; };
+      <div class="why"><span>Причина:</span> ${(()=>{ const w=unitWhy(x.u); return w?esc(w.t)+(w.d?` <i>(примечание ${dfmt(w.d)})</i>`:''):'<i>примечания нет</i>'; })()}</div></div></div>`; };
   return `<div class="card" style="border-color:${stop.length?'#f2b9b0':'var(--line)'}"><h3>Остановки и недовыработка пара</h3>
    <div class="sub">на ${D.meta.day} ${MG[curM()-1]} (сводка №8) · потеря относительно типовой выработки ${fmt(loss)} т/сут${dp?` (${fmt(loss/dp*100,1)}% суточного плана)`:''}</div>
    <div style="margin-top:10px">${stop.concat(low).map(row).join('')||'<div class="al g"><div class="ic">✓</div><div>Все установки работают в типовом режиме</div></div>'}</div>
