@@ -806,6 +806,7 @@ def main():
             u8['whyDate'] = dkey
     D['units'] = units8
     D['gas'] = parse_gas(wb8, month, day, d.year)
+    D['gasPlan'] = {'assoc': PLAN.get('gas_assoc'), 'kal_dog': PLAN.get('gas_kal_dog'), 'kal_otm': PLAN.get('gas_kal_otm')}
     D['wx'] = parse_wx(wb8, month, day, d.year)
     D['ind'] = parse_ind(wb8)
     today['ppg3'] = {'steam': num(ms['B4'].value), 'mtd': num(ms['C4'].value), 'volga': num(ms['B5'].value), 'volgaMtd': num(ms['C5'].value), 'pressure': num(ms['B6'].value)}
