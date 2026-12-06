@@ -337,7 +337,7 @@ const TABS=[
 ];
 function buildNav(){ $('#nav .in').innerHTML=TABS.map(t=>`<button data-t="${t[0]}"><svg viewBox="0 0 24 24">${t[2]}</svg>${t[1]}</button>`).join('');
   $('#nav').addEventListener('click',e=>{const b=e.target.closest('button'); if(b){S.tab=b.dataset.t; render(true);} }); }
-function staleNote(){ const t=D.today; if(!t||!t.stale||!['home','idle','ppd','more'].includes(S.tab)) return '';
+function staleNote(){ return ''; const t=D.today; if(!t||!t.stale||!['home','idle','ppd','more'].includes(S.tab)) return '';
   const f=s=>{const [y,m,d]=s.split('-');return `${+d} ${MG[+m-1]}`};
   return `<div class="card" style="border-color:#f0d9a2;background:var(--warnbg);margin-top:0"><b>Рапорт №9 за ${f(t.blankDate)} пока не заполнен</b><div class="sub">В файле одни нули. Данные рапорта (пар, фонд, простои, КРС) показаны за ${f(t.stale)} — последний заполненный. Показатели по сводке №8 актуальны.</div></div>`; }
 function render(top){ document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===S.tab));
@@ -412,7 +412,7 @@ function weeklyTable(only){
   return `<div class="tw"><table><thead><tr class="ph"><th></th><th colspan="4">С начала месяца</th><th colspan="4">С начала года</th></tr><tr><th>Показатель</th><th>План мес.</th><th>План</th><th>Факт</th><th>Откл.</th><th>План год</th><th>План</th><th>Факт</th><th>Откл.</th></tr></thead><tbody>${body}</tbody></table></div><div class="note">Нажмите строку — график по дням и месяцам. План с начала месяца = суточный план × число дней.</div>`; }
 function todoList(){
   const T=[], d=S.day, M=curM(), live=d===D.meta.day;
-  const add=(pr,t,why,act,go,q)=>T.push({pr,t,why,act,go,q:q||0});
+  const add=(pr,t,why,act,go,q,wid)=>T.push({pr,t,why,act,go,q:q||0,wid});
   if(live&&D.units){ const I=D.units.filter(u=>u.st&&u.st.status!=='ok').map(u=>({u,...u.st})); const nm=x=>unitShort(x.u.id.replace(' №','. №'));
     I.filter(x=>x.status==='stop').sort((a,b)=>b.loss-a.loss).forEach(x=>{ const w=unitWhy(x.u);
       add(1,`${nm(x)} не даёт пар ${x.streak} дн.`,`−${fmt(x.loss)} т/сут пара${w?` · причина: ${esc(w.t)}`:' · причина в примечаниях не указана'}`,w?'Уточнить у эксплуатации срок восстановления и вернуть в работу.':'Выяснить причину остановки и срок пуска у начальника установки.','steam',x.loss); });
@@ -424,7 +424,7 @@ function todoList(){
     if(wait.length) add(1,`Ожидают ПРС/КРС ${wait.length} скв. — теряем ${fmt(sq,1)} т/сут`,`самые тяжёлые: ${wait.slice(0,3).map(w=>`${esc(w.w)} (${w.g}) ${fmt(w.qo,1)} т`).join(', ')}`,'Поставить в график ремонтных бригад в этом порядке — быстрее всего вернёт нефть.','idle',sq);
     if(rows[0]&&rows[0].q>0) add(3,`Больше всего нефти теряет ${rows[0].g}: ${fmt(rows[0].q,1)} т/сут`,`${rows[0].stop} скв. в простое из ${rows[0].exp} (${fmt(rows[0].exp?rows[0].stop/rows[0].exp*100:0,1)}%)`,'Открыть ГЗУ и разобрать скважины с указанной причиной.','idle',rows[0].q*.3); }
   const i=d-1, tot=idleTotal(M,i), prev=i>0?idleTotal(M,i-1):null; if(prev!=null&&tot-prev>=3) add(1,`Простой вырос на ${tot-prev} скв. за сутки (до ${tot})`,`потери нефти ${fmt(idleTotalQ(M,i),1)} т/сут`,'Посмотреть, какие скважины вошли в простой, и причины.','idle',idleTotalQ(M,i)*.3);
-  if(WS){ wCand().slice(0,3).forEach(w=>{ const a=w.an, ad=wAdvice(w)[0]; add(2,`Скв. ${esc(w.id)}: Qж упал на ${Math.abs(a.dr)}%`,`${fmt(a.base)} → ${fmt(a.q5)} м³ · ≈ −${fmt(wOil(w),1)} т нефти/сут`,ad?ad[1]:'Контрольный замер и динамограмма.','wells',wOil(w)); }); }
+  if(WS){ wCand().slice(0,3).forEach(w=>{ const a=w.an, ad=wAdvice(w)[0]; add(2,`Скв. ${esc(w.id)}: Qж упал на ${Math.abs(a.dr)}%`,`${fmt(a.base)} → ${fmt(a.q5)} м³ · ≈ −${fmt(wOil(w),1)} т нефти/сут`,ad?ad[1]:'Контрольный замер и динамограмма.','wells',wOil(w),w.id); }); }
   KP.concat(KPG).forEach(key=>{ const k=K(key,d); if(!k.mtdPlan) return; const p=pct(k.mtdFact,k.mtdPlan)-100;
     if(key==='sd'&&d<=5) return;
     if(p<=-5) add(2,`${k.name}: ${sgn(p,1)}% к плану с начала месяца`,`${sgn(k.mtdDev)} ${k.unit} · факт ${fmt(k.mtdFact)} при плане ${fmt(k.mtdPlan)}`,key==='oil'?'Основной резерв — возврат простаивающих скважин.':key==='steam'?'Резерв — восстановление остановленных и ограниченных установок пара.':key==='gasA'?'Проверить работу компрессоров ГКУ и подачу попутного газа.':key==='gasK'?'Согласовать с Каламкас объёмы по договору, проверить давление АГРС.':'Выяснить причину отставания и срок выхода на план.',key==='oil'?'idle':key==='steam'?'steam':key==='gasA'||key==='gasK'?'gas':'oil',Math.abs(k.mtdDev)/Math.max(d,1)*.2); });
@@ -436,7 +436,7 @@ function todoList(){
 function vTodo(){ const T=todoList(); if(!T.length) return '';
   const L={1:['СРОЧНО','b'],2:['СЕГОДНЯ','w'],3:['КОНТРОЛЬ','i']};
   return `<div class="sec">Что делать сегодня <span class="pill">по аналитике</span></div>
-  <div class="card" style="margin-top:8px">${T.map((x,n)=>`<div class="td ${L[x.pr][1]}" data-go="${x.go}"><div class="tn">${n+1}</div><div class="tb"><div class="tl"><span class="tg">${L[x.pr][0]}</span> ${x.t}</div><div class="s">${x.why}</div><div class="ta">→ ${x.act}</div></div></div>`).join('')}
+  <div class="card" style="margin-top:8px">${T.map((x,n)=>`<div class="td ${L[x.pr][1]}" ${x.wid?`data-w="${esc(x.wid)}"`:`data-go="${x.go}"`}><div class="tn">${n+1}</div><div class="tb"><div class="tl"><span class="tg">${L[x.pr][0]}</span> ${x.t}</div><div class="s">${x.why}</div><div class="ta">→ ${x.act}</div></div></div>`).join('')}
   <div class="note">Список строится автоматически: остановки и недовыработка пара, простои по ГЗУ, падение Qж по Well Status, отставание от плана, газ. Нажмите пункт — откроется нужная вкладка.</div></div>`; }
 function vHome(){
   const A=alerts(), M=curM(), i=S.day-1, ok=A.filter(a=>a.lvl==='b').length, wr=A.filter(a=>a.lvl==='w').length;
@@ -446,9 +446,9 @@ function vHome(){
   return `<div class="sec">Ключевые показатели · ${S.day} ${MG[M-1]}</div>
   <div class="grid g3">${KP.concat(KPG).map(kcard).join('')}
    <button class="kc" data-go="idle"><div class="nm"><span>Простой добывающих</span>${chip(prevDelta(idle,i),sgn(prevDelta(idle,i)),true)}</div><div class="big num">${idle}<small>скв.</small></div><div class="pl">потери нефти ${fmt(idq,1)} т/сут</div>${spark(D.idleProd[M]?Array.from({length:S.day},(_,j)=>idleTotal(M,j)).slice(-14):[],null,C.bad)}<div class="mt"><span>действующий фонд ${fmt(at(fp('active',M),i))}</span><b>${fmt(at(fp('working',M),i))} в работе</b></div></button></div>
-    ${vTodo()}
     <div class="sec">План · факт · отклонение</div><div class="card" style="margin-top:8px">${weeklyTable()}</div>
     <div class="card" style="margin-top:12px"><h3>Год одним взглядом</h3><div class="sub">по суткам: где недобирали план и когда</div><div class="chips" style="margin-top:8px">${[['oil','Добыча'],['sd','Сдача'],['steam','Пар'],['volga','Волжская'],['gasK','Каламкас (договор)'],['gasA','Попутный (ОТМ)'],['inj','Закачка воды'],['ozpv','ОЗПВ']].map(([k,t])=>`<button class="cp ${(S.hk||'oil')===k?'on':''}" data-hk="${k}">${t}</button>`).join('')}</div>${heatYear(S.hk||'oil','home')}</div>
+  ${vTodo()}
   <div class="sec">Что требует внимания <span class="pill">${ok} критичн. · ${wr} предупр.</span></div>
   <div class="card" style="margin-top:8px">${A.map(a=>`<div class="al ${a.lvl}"><div class="ic">${{b:'!',w:'▲',i:'i',g:'✓'}[a.lvl]}</div><div>${a.t}${a.s?`<div class="s">${a.s}</div>`:''}</div></div>`).join('')}</div>
   <div class="sec">Фонд скважин</div>
@@ -1011,7 +1011,7 @@ function vWells(){
   h+=`<div class="note">Qн по скважинам (Well Status) считается по замерам и отличается от «Добычи факт» оперативной сводки — это разные методики.</div>`;
   // фонд
   const cats=Object.keys(CATN).map(k=>{const L=W.filter(w=>w.c===k);return {k,n:L.length,q:wSum(L,'n')}}).filter(x=>x.n);
-  h+=`<div class="card"><h3>Фонд по состоянию</h3><div class="sub">Нажмите строку — отфильтрует список скважин ниже</div>`+cats.map(x=>`<div data-cat="${x.k}" style="cursor:pointer">`+hbars([{t:CATN[x.k],s:`Qн ${fmt(x.q)} т/сут`,v:x.n,vs:'',c:CATC[x.k],hot:x.k==='idle'}])+'</div>').join('')+`</div>`;
+  h+=`<div class="card"><h3>Фонд по состоянию</h3><div class="sub">Нажмите строку — откроется список скважин</div>`+cats.map(x=>`<div data-cat="${x.k}" style="cursor:pointer">`+hbars([{t:CATN[x.k],s:`Qн ${fmt(x.q)} т/сут`,v:x.n,vs:'',c:CATC[x.k],hot:x.k==='idle'}])+'</div>').join('')+`</div>`;
   // зоны
   const ar=[...new Set(W.map(w=>w.a))].filter(Boolean).map(a=>{const L=A.filter(w=>w.a===a&&w.pn>0);return {a,t:areaN(a),n:L.length,d:wSum(L,'n')-wSum(L,'pn'),idle:W.filter(w=>w.a===a&&w.c==='idle').length}}).sort((x,y)=>x.d-y.d);
   h+=`<div class="card"><h3>Отклонение Qн от техрежима по зонам</h3><div class="sub">Только работающие скважины: факт − режим, т/сут</div>`+hbars(ar.map(x=>({t:x.t,s:`${x.n} скв. · бездейств. ${x.idle}`,v:Math.abs(x.d),vs:'т/сут',c:x.d<0?C.bad:C.fact,hot:x.d<-30})).map((o,i)=>({...o,vt:sgn(ar[i].d,0)})))+`</div>`;
@@ -1030,6 +1030,31 @@ function vWells(){
    <div class="chips" id="wCat"><button class="cp ${S.w.cat==='all'?'on':''}" data-c="all">Все</button>${cats.map(x=>`<button class="cp ${S.w.cat===x.k?'on':''}" data-c="${x.k}">${CATN[x.k].split(' ')[0]} ${x.n}</button>`).join('')}</div>
    <div class="chips" id="wAr" style="margin-top:-4px"><button class="cp ${S.w.area==='all'?'on':''}" data-a="all">Все зоны</button>${areas.map(a=>`<button class="cp ${S.w.area===a?'on':''}" data-a="${esc(a)}">${areaN(a)}</button>`).join('')}</div><div id="wL">${wListHtml()}</div></div>`;
   return h; }
+
+function quickWell(id){ const w=WS&&WS.wells.find(x=>x.id===id); if(!w) return; const a=w.an||{}, ad=wAdvice(w);
+  const kv=(t,b)=>`<div class="kc" style="padding:10px 12px"><div class="nm">${t}</div><div class="big num" style="font-size:19px">${b}</div></div>`;
+  const cz=(a.cz||[]).map(k=>CZ[k]?CZ[k][0]:k).join(', ');
+  const fall=a.dr&&a.dr<0?`<div class="note" style="border-left:4px solid #c0392b"><b>Падение Qж ${Math.abs(a.dr)}%</b>${a.dd?` с ${dfmt(a.dd)}`:''}: ${fmt(a.base)} → ${fmt(a.q5)} м³/сут${cz?`<br>Вероятная причина: <b>${esc(cz)}</b>`:''}</div>`:'';
+  const ev=(a.ev||[]).slice(-4).map(x=>`<span class="pill" style="margin:2px">${x[0]} · ${esc(x[1])}</span>`).join('');
+  openSheet(`<h3 style="font-size:19px;margin:6px 34px 4px 0">Скв. ${esc(w.id)} <span class="pill">${esc(w.g)}</span></h3>
+   <div class="sub mut">${esc(w.st)||'—'}${w.inf?' · '+esc(w.inf):''}</div>
+   <div class="grid g3" style="margin-top:10px">${kv('Qж, м³/сут',fmt(w.q,0))}${kv('Qн, т/сут',fmt(w.n,1))}${kv('Обводн., %',fmt(w.w))}</div>
+   ${fall}${w.hq&&w.hq.length>1?`<div class="card" style="margin:10px 0"><h3 style="font-size:13px">Qж по последним замерам</h3>${spark(w.hq,null,C.blue)}</div>`:''}
+   ${ev?`<div class="chips" style="flex-wrap:wrap">${ev}</div>`:''}
+   ${ad.slice(0,2).map(x=>`<div class="al w"><div class="ic">▲</div><div><b>${esc(x[0])}</b><div class="s">${esc(x[1])}</div></div></div>`).join('')}
+   <button class="cp on" data-full="${esc(w.id)}" style="margin-top:10px;width:100%;padding:12px">Полная карточка скважины →</button>`); }
+function catSheet(k){ const L=WS.wells.filter(w=>w.c===k).sort((a,b)=>(b.pn||0)-(a.pn||0)||(b.q||0)-(a.q||0));
+  const g={}; L.forEach(w=>{ const t=String(w.st||'—').toLowerCase().replace(/\s+/g,' '); g[t]=(g[t]||0)+1; });
+  const gs=Object.entries(g).sort((a,b)=>b[1]-a[1]).slice(0,6).map(([t,n])=>`<span class="pill" style="margin:2px">${esc(t)} · ${n}</span>`).join('');
+  const idle=k==='idle', pot=sum(L.map(w=>w.pn||0));
+  openSheet(`<h3 style="font-size:19px;margin:6px 34px 4px 0">${CATN[k]}: ${L.length} скв.</h3>
+   <div class="sub mut">${idle?`Потенциал по техрежиму ≈ ${fmt(pot,0)} т/сут нефти · `:''}отсортировано по потенциалу</div><div class="chips" style="flex-wrap:wrap">${gs}</div>
+   <div class="tw"><table><thead><tr><th>Скв. / ГЗУ</th><th>${idle?'Потенциал':'Qн'}</th><th>${idle?'Что известно':'Статус'}</th></tr></thead><tbody>${L.slice(0,120).map(w=>`<tr class="clk" data-w="${esc(w.id)}"><td class="nm">${esc(w.id)}<small class="mut" style="display:block;font-weight:500">${esc(w.g)}</small></td><td class="num">${idle?fmt(w.pn,1)+' т':fmt(w.n,1)+' т'}</td><td class="s">${esc(w.st)}${w.ld!=null&&idle?`<small class="mut" style="display:block">с ${fdate(w.dd)} (${w.ld} дн.)${w.lq!=null?` · замер ${w.lq} дн. назад`:''}${w.wo?` · ремонт ${fdate(w.wo)}`:''}${w.inf?`<br>${esc(w.inf)}`:''}</small>`:''}</td></tr>`).join('')}</tbody></table></div>
+   ${L.length>120?`<div class="note">Показаны первые 120 из ${L.length}. Полный список — вкладка «Скважины».</div>`:''}
+   <button class="cp on" data-flt="${k}" style="margin-top:10px;width:100%;padding:12px">Показать в списке «Скважины» →</button>`); }
+document.addEventListener('click',e=>{ const f=e.target.closest('[data-full]'); if(f){ showWell(f.dataset.full); return; }
+  const t=e.target.closest('[data-w]'); if(t&&(S.tab!=='wells'||t.closest('#shB'))){ quickWell(t.dataset.w); return; }
+  const c=e.target.closest('[data-flt]'); if(c){ S.w.cat=c.dataset.flt; S.w.lim=40; S.tab='wells'; closeSheet(); render(true); } });
 function showWell(id){ const w=WS.wells.find(x=>x.id===id); if(!w)return; if(!WH&&w.an){ ensureWH().then(()=>showWell(id)); return; }
   const dq=w.n!=null&&w.pn>0?w.n-w.pn:null, dw=w.w!=null&&w.pw!=null?w.w-w.pw:null;
   const kv=(a,b)=>`<div class="kc" style="padding:10px 12px"><div class="nm">${a}</div><div class="big num" style="font-size:19px">${b}</div></div>`;
@@ -1056,11 +1081,11 @@ function showWell(id){ const w=WS.wells.find(x=>x.id===id); if(!w)return; if(!WH
    <tr><td>Зона влияния</td><td style="white-space:normal">${esc(w.inf)||'—'}</td></tr></tbody></table></div>
    ${acard}${hcard||hs('Qж, последние замеры',w.hq,C.fact)}${hs('Динамический уровень, м',w.hd,C.blue)}${hs('Обводнённость, %',w.hw,C.violet)}`); }
 function bindWells(){ const v=$('#view'), keep=()=>{const y=scrollY;render();scrollTo(0,y)};
-  v.onclick=e=>{ const t=e.target.closest('[data-w]'); if(t) showWell(t.dataset.w); };
+  v.onclick=e=>{ const t=e.target.closest('[data-w]'); if(t) quickWell(t.dataset.w); };
   const on=(sel,att,fn)=>v.querySelectorAll(sel+' button').forEach(b=>b.addEventListener('click',()=>{fn(b.dataset[att]);keep()}));
   on('#wPer','p',x=>S.w.per=x); on('#wObj','o',x=>S.w.obj=x); on('#wProb','pr',x=>S.w.prob=x); on('#wYo','yo',x=>S.w.yo=x);
   on('#wCat','c',x=>{S.w.cat=x;S.w.lim=40}); on('#wAr','a',x=>{S.w.area=x;S.w.lim=40});
-  v.querySelectorAll('[data-cat]').forEach(b=>b.addEventListener('click',()=>{S.w.cat=b.dataset.cat;S.w.lim=40;keep()}));
+  v.querySelectorAll('[data-cat]').forEach(b=>b.addEventListener('click',()=>{S.w.cat=b.dataset.cat;S.w.lim=40;catSheet(b.dataset.cat)}));
   const q=$('#wQ'); if(q) q.addEventListener('input',()=>{S.w.q=q.value;S.w.lim=40;$('#wL').innerHTML=wListHtml();bindMore()});
   bindMore(); }
 function bindMore(){ const m=$('#wMore'); if(m) m.onclick=()=>{S.w.lim+=60;$('#wL').innerHTML=wListHtml();bindMore()}; }
