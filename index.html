@@ -472,6 +472,42 @@ function vOil(){
 
 /* ======================= ПРОСТОИ ======================= */
 const HOT=/Ожидание/i;
+
+/* ---------- простои добывающих по ЦДН и ГЗУ (лист «Сут.рапортАО КБМ») ---------- */
+const GZU_L=['12 ВВГ','12А ВВГ','33 ПТВ','34 ПТВ','16 ПТВ','27 ПТВ','30 ПТВ','30А ПТВ','31 ПТВ','32 ПТВ'];
+const CDN_G={'ЦДН-1':['12 ВВГ','12А ВВГ','33 ПТВ','34 ПТВ'],'ЦДН-2':['16 ПТВ','27 ПТВ'],'ЦДН-3':['30 ПТВ','30А ПТВ','31 ПТВ','32 ПТВ']};
+const CAUSE_N={'ПРС':'В ПРС','ОПРС':'Ожидание ПРС','регулирование отбора':'Регулирование отбора','исследование скважин':'Исследование скважин','периодические':'Периодические','высокообводнённые':'Высокообводнённые','Затоварка':'Затоварка','нет эл.эн/ож.оборудования/порыв':'Нет э/э, оборудования, порыв'};
+function idleGzu(){ const IG=D.idleG; if(!IG||!IG.fund) return '';
+  const sc=S.ig||'all', gl=sc==='all'?GZU_L:CDN_G[sc];
+  const fd=g=>IG.fund[g]||{}, cz=g=>IG.causes[g]||{};
+  const tq=g=>(cz(g)['Всего в простое:/Total']||{}).qo||0;
+  const rows=gl.map(g=>({g,exp:fd(g).exp,work:fd(g).work,stop:fd(g).stop,p:fd(g).exp?fd(g).stop/fd(g).exp*100:0,q:tq(g)}));
+  const T=rows.reduce((a,r)=>({exp:a.exp+r.exp,work:a.work+r.work,stop:a.stop+r.stop,q:a.q+r.q}),{exp:0,work:0,stop:0,q:0});
+  const cs={}; gl.forEach(g=>Object.entries(cz(g)).forEach(([k,v])=>{ if(/^Всего|^Технический|^Технологический/.test(k)) return; const n=CAUSE_N[k]||k; (cs[n]??={n:0,qo:0}); cs[n].n+=v.n; cs[n].qo+=v.qo; }));
+  const cl=Object.entries(cs).sort((a,b)=>b[1].qo-a.qo);
+  const W=IG.wells.filter(w=>gl.includes(w.g)), wait=W.filter(w=>/^(ОПРС|ОКРС)$/.test(w.cat)).sort((a,b)=>b.qo-a.qo);
+  const mxp=Math.max(...rows.map(r=>r.p),1);
+  const rec=[]; const worst=rows.slice().sort((a,b)=>b.q-a.q)[0];
+  if(worst&&worst.q>0) rec.push(`Больше всего нефти теряется на <b>${worst.g}</b>: ${fmt(worst.q,1)} т/сут (${worst.stop} скв. в простое, ${fmt(worst.p,1)}% фонда).`);
+  if(wait.length){ const sq=sum(wait.map(w=>w.qo)); rec.push(`Ожидают ремонта <b>${wait.length}</b> скв. — потери ${fmt(sq,1)} т/сут. Начинать с самых «тяжёлых»: ${wait.slice(0,3).map(w=>`${esc(w.w)} (${w.g}, ${fmt(w.qo,1)} т)`).join(', ')}.`); }
+  const per=cs['Периодические']; if(per&&per.n>=20) rec.push(`Периодические скважины: ${per.n} шт., ${fmt(per.qo,1)} т/сут — проверить режимы и возможность вывода на постоянную работу.`);
+  const ex=cs['Исследование скважин']; if(ex&&ex.n>=5) rec.push(`На исследовании ${ex.n} скв. (${fmt(ex.qo,1)} т/сут) — проверить сроки возврата в работу.`);
+  return `<div class="card"><h3>Простои по ЦДН и ГЗУ</h3><div class="sub">данные листа «Сут.рапорт» на ${D.meta.day} ${MG[curM()-1]}</div>
+   <div class="chips" style="margin-top:8px">${[['all','Все'],['ЦДН-1','ЦДН-1'],['ЦДН-2','ЦДН-2'],['ЦДН-3','ЦДН-3']].map(([k,t])=>`<button class="cp ${sc===k?'on':''}" data-ig="${k}">${t}</button>`).join('')}</div>
+   <div class="grid g3" style="margin-top:8px"><div class="kc"><div class="nm">В простое</div><div class="big num">${T.stop}<small>скв.</small></div><div class="pl">${fmt(T.exp?T.stop/T.exp*100:0,1)}% фонда</div></div><div class="kc"><div class="nm">Потери нефти</div><div class="big num">${fmt(T.q,1)}<small>т/сут</small></div></div><div class="kc"><div class="nm">В работе</div><div class="big num">${T.work}<small>скв.</small></div></div></div>
+   <div class="tw" style="margin-top:8px"><table><thead><tr><th>ГЗУ</th><th>Фонд</th><th>Простой</th><th>%</th><th>Qн, т</th></tr></thead><tbody>${rows.map(r=>`<tr class="clk" data-gz="${r.g}"><td class="nm"><b>${r.g}</b></td><td class="num">${r.exp}</td><td class="num"><b>${r.stop}</b></td><td class="num" style="background:rgba(224,88,74,${(r.p/mxp*.35).toFixed(2)})">${fmt(r.p,1)}</td><td class="num"><b>${fmt(r.q,1)}</b></td></tr>`).join('')}</tbody></table></div>
+   <div class="note">Нажмите ГЗУ — список скважин в простое с причинами.</div></div>
+  <div class="card"><h3>Причины простоя${sc==='all'?'':' · '+sc}</h3><div class="sub">скважин и потери нефти, т/сут</div><div style="margin-top:8px">${hbars(cl.map(([n,v])=>({t:n,s:`${v.n} скв.`,v:v.qo,vt:fmt(v.qo,1)+' т',hot:/ПРС|Ожидание/.test(n)&&v.qo>20})))}</div></div>
+  ${wait.length?`<div class="card"><h3>Приоритет ремонта: ожидают ПРС/КРС</h3><div class="sub">по потерям нефти — с чего начинать</div><div class="tw"><table><thead><tr><th>Скв.</th><th>ГЗУ</th><th>Qж</th><th>Qн, т</th><th>Причина</th></tr></thead><tbody>${wait.slice(0,12).map(w=>`<tr><td class="nm"><b>${esc(w.w)}</b></td><td>${w.g}</td><td class="num">${fmt(w.ql)}</td><td class="num"><b>${fmt(w.qo,1)}</b></td><td style="white-space:normal;font-size:12px">${esc(w.why||w.cat)}</td></tr>`).join('')}</tbody></table></div></div>`:''}
+  ${rec.length?`<div class="card"><h3>Выводы и рекомендации</h3><div class="rec" style="margin:8px 0 0;border:0;padding:0">${rec.map(t=>`<div class="rc"><span>→</span><div>${t}</div></div>`).join('')}</div></div>`:''}`; }
+const GZU_CDN_JS=g=>Object.keys(CDN_G).find(k=>CDN_G[k].includes(g))||'';
+function showGzu(g){ const IG=D.idleG, f=IG.fund[g]||{}, c=IG.causes[g]||{}, ev=IG.ev[g]||{}, W=IG.wells.filter(w=>w.g===g).sort((a,b)=>b.qo-a.qo);
+  const tot=c['Всего в простое:/Total']||{};
+  openSheet(`<h3 style="font-size:19px;margin:6px 34px 2px 0">ГЗУ ${g}</h3><div class="sub mut">${GZU_CDN_JS(g)} · фонд ${f.exp} · в работе ${f.work}</div>
+  <div class="grid" style="margin-top:12px"><div class="kc"><div class="nm">В простое</div><div class="big num">${f.stop}<small>скв.</small></div><div class="pl">${fmt(f.exp?f.stop/f.exp*100:0,1)}% фонда</div></div><div class="kc"><div class="nm">Потери нефти</div><div class="big num">${fmt(tot.qo||0,1)}<small>т/сут</small></div><div class="pl">по жидкости ${fmt(tot.ql||0)} м³</div></div></div>
+  <div class="card"><h3>Причины</h3>${Object.entries(c).filter(([k])=>!/^Всего|^Технический|^Технологический/.test(k)).map(([k,v])=>`<div class="al i"><div class="ic" style="min-width:34px;width:auto">${v.n}</div><div><b>${CAUSE_N[k]||k}</b><div class="s">потери ${fmt(v.qo,1)} т/сут</div></div></div>`).join('')||'<div class="note">нет данных</div>'}</div>
+  ${(ev.off||ev.on)?`<div class="card"><h3>Движение за сутки</h3>${ev.off?`<div class="al b"><div class="ic">!</div><div>Вошли в простой<div class="s">${esc(ev.off)}</div></div></div>`:''}${ev.on?`<div class="al g"><div class="ic">✓</div><div>Пущены из простоя<div class="s">${esc(ev.on)}</div></div></div>`:''}</div>`:''}
+  <div class="card"><h3>Скважины с указанной причиной</h3><div class="tw"><table><thead><tr><th>Скв.</th><th>Вид</th><th>Qж</th><th>Qн</th><th>Причина</th></tr></thead><tbody>${W.map(w=>`<tr><td class="nm"><b>${esc(w.w)}</b></td><td>${w.cat}</td><td class="num">${fmt(w.ql)}</td><td class="num"><b>${fmt(w.qo,1)}</b></td><td style="white-space:normal;font-size:12px">${esc(w.why||'')}</td></tr>`).join('')||'<tr><td colspan=5>нет</td></tr>'}</tbody></table></div><div class="note">Периодические и высокообводнённые скважины списком в рапорте не расшифрованы — учтены в итогах.</div></div>`); }
 function vIdle(){
   const M=curM(), i=S.day-1, m=S.cm?.idle??M;
   const L=(D.idleProd[M]||[]).filter(c=>!/^ИТОГО/i.test(c.l)); const top=L.filter(c=>!/^Из них/i.test(c.l));
@@ -497,6 +533,7 @@ function vIdle(){
   const iw=idleCause(M,'Ожидание ПРС',1), ir=LI.find(c=>/Остановлены для рег/i.test(c.l));
   const half=Math.round(wq/2*10)/10;
   return `<div class="sec">Простои добывающих скважин · ${S.day} ${MG[M-1]}</div>
+  ${idleGzu()}
   <div class="grid g3">
    <div class="kc"><div class="nm">Всего в простое</div><div class="big num">${tot}<small>скв.</small></div><div class="pl">${chip(prevDelta(tot,i),sgn(prevDelta(tot,i))+' к вчера',true)}</div></div>
    <div class="kc"><div class="nm">Потери нефти</div><div class="big num">${fmt(totq,1)}<small>т/сут</small></div><div class="pl">≈ ${fmt(totq*30)} т за месяц</div></div>
@@ -668,6 +705,8 @@ function bindView(){
   v.querySelectorAll('[data-uf]').forEach(b=>b.addEventListener('click',()=>{S.uf=b.dataset.uf;const y=scrollY;render();scrollTo(0,y)}));
   v.querySelectorAll('[data-u]').forEach(b=>b.addEventListener('click',()=>showUnit(+b.dataset.u)));
   v.querySelectorAll('[data-kr]').forEach(b=>b.addEventListener('click',()=>showKr(+b.dataset.kr)));
+  v.querySelectorAll('[data-ig]').forEach(b=>b.addEventListener('click',()=>{S.ig=b.dataset.ig;const y=scrollY;render();scrollTo(0,y)}));
+  v.querySelectorAll('[data-gz]').forEach(b=>b.addEventListener('click',()=>showGzu(b.dataset.gz)));
   v.querySelectorAll('[data-hc]').forEach(b=>b.addEventListener('click',()=>heatInfo(b)));
   v.querySelectorAll('[data-hk]').forEach(b=>b.addEventListener('click',()=>{S.hk=b.dataset.hk;const y=scrollY;render();scrollTo(0,y)}));
 }

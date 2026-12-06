@@ -422,6 +422,90 @@ def parse_ind(wb8):
     return out
 
 
+# ---------- простои добывающих по ЦДН/ГЗУ (лист «Сут.рапортАО КБМ») ----------
+GZU_CDN = {'12 ВВГ': 'ЦДН-1', '12А ВВГ': 'ЦДН-1', '33 ПТВ': 'ЦДН-1', '34 ПТВ': 'ЦДН-1', '16 ПТВ': 'ЦДН-2', '27 ПТВ': 'ЦДН-2',
+           '30 ПТВ': 'ЦДН-3', '30А ПТВ': 'ЦДН-3', '31 ПТВ': 'ЦДН-3', '32 ПТВ': 'ЦДН-3'}
+
+
+def _gname(a):
+    a = re.sub(r'\s+', ' ', str(a or '')).strip().upper().replace('V V G', 'VVG').replace('VVG', 'ВВГ').replace('PTV', 'ПТВ').replace('A ', 'А ')
+    a = a.replace('12А', '12А').replace('30A', '30А').replace('12A', '12А')
+    return a
+
+
+def parse_idle_gzu(wb8):
+    nm = 'Сут.рапортАО КБМ'
+    if nm not in wb8.sheetnames:
+        return {}
+    ws = wb8[nm]
+    R = [tuple(r) for r in ws.iter_rows(min_row=1, max_row=520, max_col=52, values_only=True)]
+    num_ = lambda v: float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else 0.0
+    fund = {}
+    for i in range(4, 17):
+        r = R[i]
+        g = _gname(r[0])
+        if g in GZU_CDN or g.startswith('ВСЕГО ПО ЦДН') or g.startswith('АО'):
+            key = g if g in GZU_CDN else (g.replace('ВСЕГО ПО ', '') if g.startswith('ВСЕГО') else 'КБМ')
+            fund[key] = {'exp': num_(r[7]), 'idle_ns': num_(r[15]), 'work': num_(r[28]), 'stop': num_(r[39]), 'df': num_(r[42]),
+                         'loss_q': 0}
+    ev = {}
+    for i in range(20, 31):
+        r = R[i]
+        g = _gname(r[8])
+        if g in GZU_CDN or g.replace(' П', ' ПТВ') in GZU_CDN:
+            g = g if g in GZU_CDN else g.replace(' П', ' ПТВ')
+            on = str(r[0] or '').strip(); off = str(r[4] or '').strip()
+            ev[g] = {'on': '' if on in ('0', '0.0') else on, 'off': '' if off in ('0', '0.0') else off}
+    # блоки по ГЗУ
+    starts = []
+    for i in range(62, len(R)):
+        a = R[i][0]
+        if a and re.match(r'^\s*\d+\s*[а-яa-z]?\s*(ввг|птв)', str(a), re.I):
+            starts.append((i, _gname(a)))
+    wells = []
+    CAT = [(1, 'ПРС', None), (5, 'ОПРС', 9), (13, 'Затоварка ЦПС', None), (17, 'Нет э/э, оборудования', None), (21, 'Регулирование отбора', 25),
+           (26, 'Исследование', 30), (31, 'Влияние бурения', 35)]
+    for bi, (st, g) in enumerate(starts):
+        end = starts[bi + 1][0] if bi + 1 < len(starts) else min(len(R), st + 60)
+        krs = okrs = False
+        for i in range(st, end):
+            r = R[i]
+            if str(r[1] or '').strip() == 'КРС':
+                krs = True
+            if str(r[5] or '').strip() == 'ОКРС':
+                okrs = True
+            for c0, cat, rc in CAT:
+                w = r[c0 + 1]
+                if not isinstance(w, str) or w.strip() in ('', '0'):
+                    continue
+                c = cat
+                if cat == 'ПРС' and krs:
+                    c = 'КРС'
+                if cat == 'ОПРС' and okrs:
+                    c = 'ОКРС'
+                why = str(r[rc] or '').strip() if rc else ''
+                if why in ('0', '0.0'):
+                    why = ''
+                wells.append({'g': g, 'cdn': GZU_CDN.get(g, ''), 'cat': c, 'w': w.strip(), 'ql': round(num_(r[c0 + 2]), 1), 'qo': round(num_(r[c0 + 3]), 1),
+                              'why': ru_text(why)})
+    causes = {}
+    hdr = R[45]
+    cols = [(j, _gname(v)) for j, v in enumerate(hdr) if isinstance(v, str) and _gname(v) in GZU_CDN]
+    labs = []
+    for i in range(48, 61):
+        lab = re.sub(r'\s+', ' ', re.split(r'[\u4e00-\u9fff]', str(R[i][0] or ''))[0]).strip(' /')
+        labs.append((i, lab))
+    for j, g in cols:
+        d = {}
+        for i, lab in labs:
+            r = R[i]
+            n = num_(r[j + 2])
+            if n or num_(r[j + 3]):
+                d[lab] = {'n': int(n), 'ql': round(num_(r[j + 3]), 1), 'qo': round(num_(r[j + 4]), 1)}
+        causes[g] = d
+    return {'fund': fund, 'ev': ev, 'wells': wells, 'causes': causes}
+
+
 def main():
     # usage: build_data.py <8.xlsx> <9.xlsx> [<план-год.xlsx>|-] [out=data.json]
     f8, f9 = sys.argv[1:3]
@@ -836,6 +920,7 @@ def main():
             u8['why'] = wr
             u8['whyDate'] = dkey
     D['units'] = units8
+    D['idleG'] = parse_idle_gzu(wb8)
     D['gas'] = parse_gas(wb8, month, day, d.year)
     D['gasPlan'] = {'assoc': PLAN.get('gas_assoc'), 'kal_dog': PLAN.get('gas_kal_dog'), 'kal_otm': PLAN.get('gas_kal_otm')}
     D['wx'] = parse_wx(wb8, month, day, d.year)
