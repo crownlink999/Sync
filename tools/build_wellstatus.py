@@ -108,6 +108,25 @@ def hist(s, keep):
     return out[-keep:]
 
 
+
+def _val_at(ds, day, back=10):
+    """значение ряда на дату: среднее до 2 последних замеров не позже day (если не старше back суток)"""
+    xs = [(d, r['v']) for d, r in ds if d <= day and r['v'] is not None]
+    if not xs or (day - xs[-1][0]).days > back:
+        return None
+    v = [x[1] for x in xs[-2:]]
+    return round(sum(v) / len(v), 1)
+
+
+def cmp_periods(dq, dw):
+    """Qж и % обводнённости: сейчас и на начало периодов (7 сут, 30 сут, начало месяца)"""
+    import datetime as dt
+    out = {}
+    for k, day in (('n', REP), ('d7', REP - dt.timedelta(days=7)), ('d30', REP - dt.timedelta(days=30)), ('m', REP.replace(day=1) - dt.timedelta(days=1))):
+        out[k] = [_val_at(dq, day), _val_at(dw, day, 45)]
+    return out
+
+
 wells = []
 WH = {}
 for r in ws.iter_rows(min_row=5, max_col=95, values_only=True):
@@ -151,7 +170,9 @@ for r in ws.iter_rows(min_row=5, max_col=95, values_only=True):
             last = dated[-60:]
             ev = [[d.strftime('%d.%m'), e[:70]] for d, rr in dated[-120:] for e in rr['ev']][-14:]
             hdn = wshist.to_dates(wshist.parse(r[35]))[-14:]
-            hwc = wshist.to_dates(wshist.parse(r[38]))[-14:]
+            hwc_all = wshist.to_dates(wshist.parse(r[38]))
+            hwc = hwc_all[-14:]
+            w['cm'] = cmp_periods(dated, hwc_all)
             WH[wid] = {'e': last[-1][0].isoformat(), 'q': [int(x['v']) if x['v'] == int(x['v']) else x['v'] for _, x in last],
                        'ev': ev, 'nd': [x['v'] for _, x in hdn], 'wc': [x['v'] for _, x in hwc]}
     wells.append(w)
