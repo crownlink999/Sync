@@ -193,7 +193,13 @@ td.nm{font-weight:700;white-space:normal;min-width:130px;max-width:210px}
 .rc{display:flex;gap:9px;font-size:13.5px;padding:5px 0}.rc>span{color:var(--em);font-weight:800}
 .nav button{font-size:10px;padding:6px 0 4px}.nav button svg{width:21px;height:21px}
 .gz{border-bottom:1px solid var(--line);padding:6px 0}.gz summary{cursor:pointer;font-size:14px;padding:4px 0}
-.hinfo{margin-top:10px;padding:12px;border-radius:12px;background:var(--card2,#f3f6f4);text-align:center;border:1px solid var(--line)}.hinfo .hh0{color:var(--mut);font-size:13px}.hinfo .hd{font-size:15px;font-weight:800}.hinfo .h3c{display:grid;grid-template-columns:1fr 1.3fr 1fr;align-items:end;margin-top:6px}.hinfo .h3c small{display:block;font-size:11px;color:var(--mut)}.hinfo .h3c b{font-size:18px;font-weight:800}.hinfo .h3c .mid b{font-size:26px}.hinfo .h3c b i{font-size:12px;font-style:normal;font-weight:700}.hinfo .hv{font-size:30px;font-weight:800;margin:2px 0}.hinfo .hv small{font-size:14px}.hinfo .hr{display:flex;justify-content:center;gap:16px;flex-wrap:wrap;font-size:15px}.hinfo .hr b{font-weight:800}.hinfo .hn2{margin-top:8px;font-size:14px;text-align:left;line-height:1.35}.cells i.sel{outline:2px solid var(--fg,#123);outline-offset:1px}
+@keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}@keyframes pop{from{opacity:0;transform:scale(.4)}to{opacity:1;transform:none}}
+#view>.card,#view>.grid>.kc,#view>.sec{animation:rise .45s ease both}#view>.card:nth-of-type(2){animation-delay:.06s}#view>.card:nth-of-type(3){animation-delay:.12s}
+.cells i{animation:pop .35s ease both}.cells i:nth-child(5n){animation-delay:.05s}.cells i:nth-child(5n+1){animation-delay:.1s}.cells i:nth-child(5n+2){animation-delay:.15s}.cells i:nth-child(5n+3){animation-delay:.2s}
+.dtoday{border:0;border-radius:14px;background:#0f6b4b;color:#fff;font-weight:700;font-size:13px;padding:7px 12px;margin-right:8px;cursor:pointer}.dtoday[hidden]{display:none}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+.hinfo{margin-top:10px;padding:12px;border-radius:12px;background:var(--card2,#f3f6f4);text-align:center;border:1px solid var(--line)}.hinfo .hh0{color:var(--mut);font-size:13px}.hinfo .hd{font-size:15px;font-weight:800}.hinfo .h3c{display:flex;justify-content:center;align-items:flex-end;gap:18px;margin-top:6px}.hinfo .h3c small{display:block;font-size:11px;color:var(--mut)}.hinfo .h3c b{font-size:20px;font-weight:800}.hinfo .h3c b i{font-size:12px;font-style:normal;font-weight:700}
+.hinfo .hv{font-size:30px;font-weight:800;margin:2px 0}.hinfo .hv small{font-size:14px}.hinfo .hr{display:flex;justify-content:center;gap:16px;flex-wrap:wrap;font-size:15px}.hinfo .hr b{font-weight:800}.hinfo .hn2{margin-top:8px;font-size:14px;text-align:left;line-height:1.35}.cells i.sel{outline:2px solid var(--fg,#123);outline-offset:1px}
 .pnote{margin-top:10px;padding-top:8px;border-top:1px solid var(--line);font-size:13px;line-height:1.35;text-align:left;max-height:40vh;overflow:auto}
 .td{display:flex;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);cursor:pointer}.td .tn{flex:0 0 26px;height:26px;border-radius:50%;background:#c0392b;color:#fff;font-weight:800;display:flex;align-items:center;justify-content:center;font-size:13px}.td.w .tn{background:#d98a00}.td.i .tn{background:#5b7fa6}.td .tl{font-weight:700;font-size:14px;line-height:1.3}.td .tg{font-size:10px;font-weight:800;letter-spacing:.04em;padding:2px 6px;border-radius:4px;background:var(--line);margin-right:4px}.td .ta{margin-top:3px;font-size:13px;font-weight:600}
 </style>
@@ -219,7 +225,7 @@ td.nm{font-weight:700;white-space:normal;min-width:130px;max-width:210px}
 <div id="app" hidden>
   <div class="top"><div class="row">
     <div class="brand">Основные <b>сводки</b></div><div class="sp"></div>
-    <div class="dstep"><button id="dPrev" aria-label="Назад">‹</button><span id="dLbl">—</span><button id="dNext" aria-label="Вперёд">›</button></div>
+    <button id="dToday" class="dtoday" hidden>Сегодня</button><div class="dstep"><button id="dPrev" aria-label="Назад">‹</button><span id="dLbl">—</span><button id="dNext" aria-label="Вперёд">›</button></div>
   </div></div>
   <main id="view"></main>
   <div class="note" id="ver" style="text-align:center;margin-top:18px"></div>
@@ -342,10 +348,14 @@ function buildNav(){ $('#nav .in').innerHTML=TABS.map(t=>`<button data-t="${t[0]
 function staleNote(){ return ''; const t=D.today; if(!t||!t.stale||!['home','idle','ppd','more'].includes(S.tab)) return '';
   const f=s=>{const [y,m,d]=s.split('-');return `${+d} ${MG[+m-1]}`};
   return `<div class="card" style="border-color:#f0d9a2;background:var(--warnbg);margin-top:0"><b>Рапорт №9 за ${f(t.blankDate)} пока не заполнен</b><div class="sub">В файле одни нули. Данные рапорта (пар, фонд, простои, КРС) показаны за ${f(t.stale)} — последний заполненный. Показатели по сводке №8 актуальны.</div></div>`; }
+function countUp(){ if(matchMedia('(prefers-reduced-motion:reduce)').matches) return;
+  document.querySelectorAll('#view .big.num').forEach(el=>{ const n=el.firstChild; if(!n||n.nodeType!==3) return; const t=n.textContent.trim(); if(!/^\d[\d\s\u00a0]*(,\d+)?$/.test(t)) return;
+    const dec=(t.split(',')[1]||'').length, to=parseFloat(t.replace(/[\s\u00a0]/g,'').replace(',','.')); if(!isFinite(to)||to<10) return; const t0=performance.now();
+    (function f(now){ const k=Math.min(1,(now-t0)/700), e=1-Math.pow(1-k,3); n.textContent=(to*e).toLocaleString('ru-RU',{minimumFractionDigits:dec,maximumFractionDigits:dec}); if(k<1) requestAnimationFrame(f); else n.textContent=t; })(t0); }); }
 function render(top){ document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===S.tab));
-  const dd=D.meta.day; $('#dLbl').textContent=`${S.day} ${MG[curM()-1]}`; $('#dPrev').disabled=S.day<=1; $('#dNext').disabled=S.day>=dd;
+  const dd=D.meta.day; $('#dLbl').textContent=`${S.day} ${MG[curM()-1]}`; $('#dPrev').disabled=S.day<=1; $('#dNext').disabled=S.day>=dd; $('#dToday').hidden=S.day>=dd;
   const fn={home:vHome,oil:vOil,idle:vIdle,ppd:vPpd,steam:vSteam,liq:vLiq,gas:vGas,wells:vWells,more:vMore}[S.tab]; $('#view').innerHTML=staleNote()+fn(); bindCharts($('#view')); bindView(); if(S.tab==='wells'&&WS) bindWells();
-  if(top) window.scrollTo({top:0}); }
+  countUp(); if(top) window.scrollTo({top:0}); }
 
 /* ======================= ГЛАВНАЯ ======================= */
 const KP=['oil','sd','steam','volga','ozpv'];
@@ -1137,7 +1147,7 @@ async function boot(){
   fetch('version.json?'+Date.now()).then(r=>r.ok?r.json():null).then(v=>{ if(!v)return; const s=v.src||{}, f=x=>x&&x.date&&x.date!=='0001-01-01'?x.date.slice(8)+'.'+x.date.slice(5,7):'—';
     const age=(Date.now()-new Date(v.built.replace(' ','T')+':00+05:00'))/36e5;
     $('#ver').innerHTML=`Обновлено ${v.built.slice(8,10)}.${v.built.slice(5,7)} ${v.built.slice(11)} · №8 от ${f(s.f8)} · №9 от ${f(s.f9)} · Well Status от ${f(s.ws)}`+(age>30?' <b class="bad">· данные устарели</b>':'')+((v.warn||[]).length?'<br><span class="bad">'+v.warn.join('<br>')+'</span>':''); }).catch(()=>{});
-  $('#dPrev').onclick=()=>{ if(S.day>1){S.day--;render()} }; $('#dNext').onclick=()=>{ if(S.day<D.meta.day){S.day++;render()} };
+  $('#dToday').onclick=()=>{S.day=D.meta.day;render()}; $('#dPrev').onclick=()=>{ if(S.day>1){S.day--;render()} }; $('#dNext').onclick=()=>{ if(S.day<D.meta.day){S.day++;render()} };
   $('#bk').onclick=closeSheet; $('#shX').onclick=closeSheet;
   const go=()=>{ $('#app').hidden=false; $('#nav').hidden=false; render(true); $('#cover').classList.add('out'); setTimeout(()=>$('#cover').remove(),600); };
   $('#cvGo').onclick=go; $('#cover').addEventListener('dblclick',go);
