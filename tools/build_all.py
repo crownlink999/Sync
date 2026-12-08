@@ -65,6 +65,13 @@ for path, name in files:
         elif 'TOTAL WELLS' in sn:
             typ = 'ws'
             d = wb['TOTAL WELLS']['A1'].value
+        elif 'Динамика' in sn and any(n.startswith('Свод прибрежка') for n in sn):
+            typ = 'coast'
+            ws = wb['Динамика']
+            d = None
+            for r in ws.iter_rows(min_row=4, max_col=3, values_only=True):
+                if isinstance(r[0], dt.datetime) and r[2] is not None:
+                    d = r[0]
         elif 'Добыча' in sn and 'КРС' in sn:
             typ = 'f9'
             d = wb['Добыча']['E1'].value
@@ -132,6 +139,19 @@ if 'ws' in best:
             pass
 else:
     warns.append('нет файла Well Status - вкладка «Скважины» показывает прежние данные')
+
+if 'coast' in best:
+    cp = os.path.join(ROOT, 'data', 'coast.json')
+    ok = run([sys.executable, '-I', os.path.join(TOOLS, 'build_coast.py'), best['coast'][2], cp + '.new'])
+    if ok:
+        os.replace(cp + '.new', cp)
+        src['coast'] = {'name': best['coast'][3], 'date': str(best['coast'][0])}
+    else:
+        warns.append('прибрежка: ошибка сборки (прежние данные оставлены)')
+        try:
+            os.remove(cp + '.new')
+        except OSError:
+            pass
 
 now = dt.datetime.now(TZ)
 json.dump({'built': now.strftime('%Y-%m-%d %H:%M'), 'inbox': os.environ.get('INBOX_SHA', ''), 'src': src, 'warn': warns}, open(vp, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)

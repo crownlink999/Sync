@@ -493,7 +493,7 @@ function heatModel2(hmw){ const H=x=>mkCell(String(x),{b:1,g:'E4EEE8',a:'c'}); c
 function heatModel(hmw){ const f=hmw.querySelector('[data-hc]'); if(!f) return heatModel2(hmw); const key=f.dataset.hc.split('|')[0], s=D.series[key]; const rows=[[mkCell('Месяц',{b:1,g:'E4EEE8',a:'c'})].concat(Array.from({length:31},(_,i)=>mkCell(String(i+1),{b:1,g:'E4EEE8',a:'c'})),['Факт','План','%'].map(x=>mkCell(x,{b:1,g:'E4EEE8',a:'c'})))];
   hmw.querySelectorAll('.hm:not(.hh)').forEach(row=>{ const cells=[...row.querySelectorAll('.cells i')]; const m=(f=>f&&+f.dataset.hc.split('|')[1])(row.querySelector('[data-hc]')); if(!m) return; const a=arr(key,m), dp=(s.dayPlan||{})[m]||(s.noPlan?medArr(a):0), fa=sum(a);
     const r=[mkCell(row.querySelector('.hl').innerText.trim(),{b:1,a:'l'})]; cells.forEach((i,k)=>{ const g=hexOf(getComputedStyle(i).backgroundColor); const has=i.dataset.hc; const c=mkCell(has&&a[k]!=null?String(Math.round(a[k])):'',{g:has?g:null,a:'c'}); if(has&&a[k]!=null){ c.v=Math.round(a[k]); c.f='#,##0'; } r.push(c); });
-    r.push(mkCell(String(Math.round(fa)),{b:1}),mkCell(dp?String(Math.round(dp*a.length)):'—'),mkCell(dp?(fa/(dp*a.length)).toFixed(3).replace('.',',')+'':'',{})); const pc=dp?fa/(dp*a.length):null; const last=r[r.length-1]; if(pc!=null){ last.t=(pc*100).toFixed(1).replace('.',',')+'%'; last.v=pc; last.f='0.0%'; last.c=pc<.98?'C0392B':null; last.b=1; } rows.push(r); });
+    r.push(mkCell(String(Math.round(fa)),{b:1}),mkCell(dp?String(Math.round(dp*a.filter(x=>typeof x==='number').length)):'—'),mkCell(dp?(fa/(dp*a.filter(x=>typeof x==='number').length)).toFixed(3).replace('.',',')+'':'',{})); const pc=dp?fa/(dp*a.filter(x=>typeof x==='number').length):null; const last=r[r.length-1]; if(pc!=null){ last.t=(pc*100).toFixed(1).replace('.',',')+'%'; last.v=pc; last.f='0.0%'; last.c=pc<.98?'C0392B':null; last.b=1; } rows.push(r); });
   return {rows,merges:[],widths:[10].concat(Array(31).fill(5.5),[11,11,8]),title:s.name+', '+s.unit+' — календарь года по суткам',foot:s.noPlan?'Цвет дня — к медиане месяца. Нет плана по суткам.':'Цвет дня: зелёный — ≥98% суточного плана, жёлтый — 93–98%, оранжевый — 85–93%, красный — <85%. Колонки 1–31 — числа месяца.'}; }
 function chartModel(el){ const c=CH[el.id]; if(!c) return null; const o=c.o, H=x=>mkCell(x,{b:1,g:'E4EEE8',a:'c'});
   const rows=[[H('')].concat(o.series.map(x=>H(x.n)))]; o.labels.forEach((l,i)=>{ const r=[mkCell(String(o.tl?String(o.tl(i)).replace(/<[^>]*>/g,''):l),{b:1,a:'l'})]; o.series.forEach(x=>{ const v=x.v[i]; if(typeof v!=='number'){ r.push(mkCell('')); return; } const d=Math.abs(v)<10&&v%1?'#,##0.00':v%1?'#,##0.0':'#,##0'; const cc=mkCell(String(v));cc.t=String(v).replace('.',',');cc.v=v;cc.f=d;cc.a='r'; r.push(cc); }); rows.push(r); }); return {rows,merges:[],note:'значения по осям и рядам графика'}; }
@@ -708,7 +708,75 @@ function renderSheetK(){ const key=S.sk,s=D.series[key],M=curM(); const k=K(key,
 
 /* ======================= ДОБЫЧА ======================= */
 function monthSelector(id,cur){ const M=curM(); return `<div class="chips" data-ms="${id}">${Array.from({length:M},(_,j)=>j+1).map(j=>`<button class="cp ${j===cur?'on':''}" data-m="${j}">${MS[j-1]}</button>`).join('')}</div>`; }
-function vOil(){
+function vOil(){ const seg=`<div class="seg" id="osSeg" style="margin:0 0 10px"><button data-os="field" class="${S.os==='field'?'on':''}">Месторождение</button><button data-os="coast" class="${S.os==='coast'?'on':''}">Прибрежная зона</button></div>`; if(S.os==='coast') return seg+vCoast(); return seg+vOilField(); }
+
+/* ======================= ПРИБРЕЖНАЯ ЗОНА (12А ВВГ) ======================= */
+let CO=null, COP=null;
+S.os='field';
+function loadCoast(){ if(CO||COP) return; COP=fetch('data/coast.json?'+Date.now()).then(r=>{ if(!r.ok) throw 0; return r.json(); }).then(j=>{ CO=j; adaptCoast(); if(S.tab==='oil'&&S.os==='coast') render(); }).catch(()=>{ CO={none:1}; if(S.tab==='oil'&&S.os==='coast') render(); }); }
+function adaptCoast(){ const daily={}, plan={}; CO.dyn.forEach(r=>{ const m=+r.d.slice(5,7), d=+r.d.slice(8,10); (daily[m]=daily[m]||Array(new Date(2026,m,0).getDate()).fill(null))[d-1]=r.n; if(r.pl) plan[m]=r.pl; });
+  D.series.coast={name:'Прибрежка, Qн',unit:'т/сут',daily,dayPlan:plan,monthPlan:{}}; CO.hmap={}; CO.wells.forEach(w=>CO.hmap[w.id]=w); }
+const cwN=(h,k)=>{ const i=CO.cols.indexOf(k); return h.map(r=>r[i]); };
+function cwStat(w){ const h=CO.hist[w.id]||[]; const nn=cwN(h,'n'), last=h.length-1; const base=nn.slice(Math.max(0,last-20),Math.max(0,last-6)).filter(x=>x!=null);
+  const med=base.length?medianOf(base):null, now=w.n||0, work=(w.q||0)>0, pc=w.pl?now/w.pl*100:null;
+  return {work,pc,med,fall:med!=null&&med>=1&&now<=med*.75&&med-now>=.8,dn:med!=null?now-med:null,loss:w.pl?Math.max(0,w.pl-now):0}; }
+function vCoast(){ loadCoast();
+  if(!CO) return '<div class="card"><div class="empty">Загрузка данных прибрежной зоны…</div></div>';
+  if(CO.none) return '<div class="card"><h3>Прибрежная зона</h3><div class="sub">Файл «Свод прибрежка» ещё не загружен. Добавьте его в ежедневную отправку вместе с остальными сводками.</div></div>';
+  const dyn=CO.dyn, last=dyn[dyn.length-1], prev=dyn[dyn.length-2]||last, W=CO.wells.map(w=>Object.assign({},w,{s:cwStat(w)}));
+  const M=+last.d.slice(5,7), mon=dyn.filter(r=>+r.d.slice(5,7)===M), yr=dyn;
+  const f=a=>sum(a), pl=last.pl||0, mF=f(mon.map(r=>r.n)), mP=f(mon.map(r=>r.pl)), yF=f(yr.filter(r=>r.pl).map(r=>r.n)), yP=f(yr.map(r=>r.pl)), y0=(yr.find(r=>r.pl)||yr[0]).d;
+  const dpct=(a,b)=>b?a/b*100:null, ds=(a,b)=>dpct(a,b)==null?'':`<span class="${a-b<0?'bad':'good'}">${sgn(a-b,1)}</span>`;
+  const stop=W.filter(w=>!w.s.work), work=W.filter(w=>w.s.work), wcut=work.filter(w=>(w.w||0)>=85), under=work.filter(w=>w.s.pc!=null&&w.s.pc<70), falls=work.filter(w=>w.s.fall).sort((a,b)=>a.s.dn-b.s.dn);
+  const lowAb=work.filter(w=>typeof w.ab==='number'&&w.ab>0&&w.ab<30&&typeof w.nd==='number'&&w.nd>0);
+  const kc=(nm,v,unit,sub,chp)=>`<div class="kc"><div class="nm"><span>${nm}</span>${chp||''}</div><div class="big num">${v}<small>${unit}</small></div><div class="pl">${sub||''}</div></div>`;
+  const pc=dpct(last.n,pl), chipP=x=>x==null?'':chip(x-100,sgn(x-100,1)+'%',false);
+  // выводы
+  const rec=[]; const stopLoss=sum(stop.map(w=>w.pl));
+  if(stop.length) rec.push(`<b>Стоят ${stop.length} скв.</b> (${stop.map(w=>w.id+' — '+esc(w.st||'—')).join(', ')}): теряем ${fmt(stopLoss,1)} т/сут от плана. Вернуть в работу в первую очередь.`);
+  if(falls.length) rec.push(`<b>Упала добыча нефти</b> у ${falls.length} скв. против среднего за 2 недели: ${falls.slice(0,5).map(w=>`${w.id} (${fmt(w.s.med,1)}→${fmt(w.n,1)} т)`).join(', ')}. Проверить замер, обороты, Ндин и подачу насоса.`);
+  const bad=wcut.filter(w=>w.s.pc!=null&&w.s.pc<50).sort((a,b)=>(b.q||0)-(a.q||0)); if(bad.length) rec.push(`<b>Обводнённость ≥85% и добыча нефти &lt;50% плана:</b> ${bad.slice(0,6).map(w=>`${w.id} (${fmt(w.w,0)}%, Qж ${fmt(w.q,0)})`).join(', ')}. Кандидаты на отбивку воды, водоизоляцию или снижение оборотов.`);
+  if(under.length) rec.push(`<b>Ниже 70% плана работают ${under.length} скв.</b> — недобор ${fmt(sum(under.map(w=>w.s.loss)),1)} т/сут. Крупнейшие: ${under.sort((a,b)=>b.s.loss-a.s.loss).slice(0,4).map(w=>`${w.id} (${fmt(w.s.loss,1)} т)`).join(', ')}.`);
+  if(lowAb.length) rec.push(`<b>Малый столб над насосом (&lt;30 м):</b> ${lowAb.map(w=>`${w.id} (${fmt(w.ab,0)} м)`).join(', ')} — риск срыва подачи, не поднимать обороты.`);
+  const over=work.filter(w=>w.s.pc>=120).sort((a,b)=>b.s.pc-a.s.pc); if(over.length) rec.push(`<b>Выше плана на 20% и больше:</b> ${over.slice(0,5).map(w=>`${w.id} (${fmt(w.s.pc,0)}%)`).join(', ')} — режим зафиксировать, плановый дебит пересмотреть.`);
+  // по горизонтам
+  const hz={}; W.forEach(w=>{ const k=(w.h||'—').trim()||'—'; const o=(hz[k]=hz[k]||{k,n:0,wk:0,q:0,pl:0,cn:0,wc:0}); o.n++; if(w.s.work)o.wk++; o.q+=w.n||0; o.pl+=w.pl||0; o.cn+=w.cn||0; o.wc+=(w.w||0)*(w.q||0); o.qq=(o.qq||0)+(w.q||0); });
+  const hzr=Object.values(hz).sort((a,b)=>b.q-a.q);
+  // события
+  const ev=[]; W.forEach(w=>(w.ev||[]).forEach(e=>{ if(e[0]) ev.push([e[0],w.id,e[1]]); })); const lastDay=last.d; ev.sort((a,b)=>b[0].localeCompare(a[0]));
+  const evr=ev.slice(0,14);
+  const lab=dyn.slice(-60).map(r=>+r.d.slice(8,10)+'.'+r.d.slice(5,7));
+  const rows=W.slice().sort((a,b)=>(b.n||0)-(a.n||0));
+  const wrow=w=>{ const sc=w.s; const cl=!sc.work?'bad':sc.pc<70?'warn':''; return `<tr class="clk" data-cw="${w.id}"><td class="nm">${w.id}<small class="mut" style="display:block;font-weight:500">${esc(w.h||'')} · ${esc(w.p||'')}</small></td><td class="num">${fmt(w.q,0)}</td><td class="num"><b>${fmt(w.n,1)}</b></td><td class="num">${fmt(w.w,0)}</td><td class="num">${typeof w.nd==='number'?fmt(w.nd,0):esc(w.nd||'—')}</td><td class="num">${fmt(w.pl,1)}</td><td class="num ${cl}">${sc.pc!=null?fmt(sc.pc,0)+'%':'—'}</td><td class="s ${cl}">${esc(w.st||'')}</td></tr>`; };
+  return `<div class="sec">Прибрежная зона · 12А ВВГ <span class="pill">на ${last.d.slice(8,10)}.${last.d.slice(5,7)}.${last.d.slice(0,4)}</span></div>
+  <div class="grid g2w" style="margin-top:8px">${kc('Нефть, т/сут',fmt(last.n,1),'т',`план ${fmt(pl,1)} · вчера ${fmt(prev.n,1)}`,chipP(pc))}
+   ${kc('Жидкость',fmt(last.q,0),'м³/сут',`вчера ${fmt(prev.q,0)}`)}
+   ${kc('Обводнённость',fmt(last.w,1),'%',`вчера ${fmt(prev.w,1)}`)}
+   ${kc('Фонд в работе',work.length,'скв.',`из ${W.length} · стоят ${stop.length}`)}</div>
+  <div class="sec">План · факт · отклонение</div><div class="card" style="margin-top:8px"><div class="tw"><table><thead><tr><th>Период</th><th>План, т</th><th>Факт, т</th><th>Откл., т</th><th>%</th></tr></thead><tbody>
+   ${[['За сутки',pl,last.n],['С начала месяца',mP,mF],['С начала года (с '+y0.slice(8,10)+'.'+y0.slice(5,7)+', когда задан план)',yP,yF]].map(r=>{ const d=r[2]-r[1]; return `<tr><td class="nm">${r[0]}</td><td class="num">${fmt(r[1],0)}</td><td class="num"><b>${fmt(r[2],0)}</b></td><td class="num ${Math.round(d)<0?'bad':Math.round(d)>0?'good':''}">${sgn(d,0)}</td><td class="num">${fmt(dpct(r[2],r[1]),1)}%</td></tr>`; }).join('')}</tbody></table></div>
+   <div class="note">Плановый дебит — сумма плановых дебитов скважин (${fmt(pl,1)} т/сут), накопленная добыча с начала бурения: ${fmt(sum(W.map(w=>w.cn)),0)} т нефти, ${fmt(sum(W.map(w=>w.cq)),0)} м³ жидкости.</div></div>
+  <div class="card"><h3>Выводы и рекомендации</h3><div class="rec" style="margin:8px 0 0;border:0;padding:0">${(rec.length?rec:['Отклонений от плана не выявлено.']).map(t=>`<div class="rc"><span>→</span><div>${t}</div></div>`).join('')}</div></div>
+  <div class="card"><h3>Прибрежка: календарь года</h3><div class="sub">нефть по суткам; цвет — выполнение суммарного планового дебита. Нажмите день</div>${heatYear('coast','coast')}</div>
+  <div class="card"><h3>Нефть и жидкость по дням (60 суток)</h3>${chart({labels:lab,series:[{n:'Qн, т',c:C.fact,t:'bar',v:dyn.slice(-60).map(r=>r.n),cf:v=>pl&&v<pl*.9?C.bad:C.fact},{n:'План, т',c:C.plan,t:'line',dash:1,v:dyn.slice(-60).map(r=>r.pl)}],h:220,tl:i=>dyn.slice(-60)[i].d.slice(8,10)+'.'+dyn.slice(-60)[i].d.slice(5,7)})}
+   <div class="sub" style="margin-top:10px">Qж, м³/сут и обводнённость, %</div>${chart({labels:lab,series:[{n:'Qж, м³',c:C.blue,t:'area',v:dyn.slice(-60).map(r=>r.q)}],h:150})}${chart({labels:lab,series:[{n:'Обводнённость, %',c:C.bad,t:'line',v:dyn.slice(-60).map(r=>r.w)}],h:130})}</div>
+  <div class="card"><h3>По горизонтам</h3><div class="tw"><table><thead><tr><th>Горизонт</th><th>Скв.</th><th>В работе</th><th>Qн, т</th><th>План, т</th><th>%</th><th>Обв., %</th></tr></thead><tbody>${hzr.map(o=>`<tr><td class="nm">${esc(o.k)}</td><td class="num">${o.n}</td><td class="num">${o.wk}</td><td class="num"><b>${fmt(o.q,1)}</b></td><td class="num">${fmt(o.pl,1)}</td><td class="num ${o.pl&&o.q/o.pl<.7?'bad':''}">${fmt(dpct(o.q,o.pl),0)}%</td><td class="num">${o.qq?fmt(o.wc/o.qq,0):'—'}</td></tr>`).join('')}</tbody></table></div></div>
+  <div class="card"><h3>Скважины прибрежной зоны (${W.length})</h3><div class="sub">по добыче нефти. Красный — стоит, жёлтый — ниже 70% плана. Нажмите скважину</div><div class="tw"><table><thead><tr><th>Скв.</th><th>Qж</th><th>Qн, т</th><th>Обв.</th><th>Ндин</th><th>План</th><th>%</th><th>Статус</th></tr></thead><tbody>${rows.map(wrow).join('')}</tbody></table></div></div>
+  ${evr.length?`<div class="card"><h3>Последние события по скважинам</h3><div class="sub">из примечаний файла — как написано в источнике</div><div style="margin-top:8px">${evr.map(e=>`<div class="al i"><div class="ic" style="width:auto;min-width:50px;font-size:11px">${e[0].slice(8,10)}.${e[0].slice(5,7)}</div><div><b>${e[1]}</b> · ${esc(e[2])}</div></div>`).join('')}</div></div>`:''}`; }
+function showCoastWell(id){ const w=CO.hmap[id]; if(!w) return; const sc=cwStat(w), h=(CO.hist[id]||[]).slice(-90), I=k=>CO.cols.indexOf(k);
+  const lab=h.map(r=>+r[0].slice(8,10)+'.'+r[0].slice(5,7)); const col=k=>h.map(r=>r[I(k)]);
+  const kv=(t,v,u)=>`<div class="kc" style="padding:10px 12px"><div class="nm">${t}</div><div class="big num" style="font-size:19px">${v}<small>${u||''}</small></div></div>`;
+  const wsw=WS&&WS.wells.find(x=>x.id===id); const cmp=wsw?`<div class="note">Well Status: Qж ${fmt(wsw.q,0)}, Qн ${fmt(wsw.n,1)} т, обв. ${fmt(wsw.w,0)}% — в прибрежном файле Qж ${fmt(w.q,0)}, Qн ${fmt(w.n,1)} т, обв. ${fmt(w.w,0)}%.</div>`:'';
+  const notes=h.filter(r=>r[I('note')]).slice(-10).reverse(); const evs=(w.ev||[]).slice().reverse();
+  const row=(t,v)=>v?`<tr><td class="nm">${t}</td><td class="s">${esc(v)}</td></tr>`:'';
+  openSheet(`<h3 style="font-size:19px;margin:6px 34px 4px 0">Скв. ${id} <span class="pill">${esc(w.h||'—')}</span></h3><div class="sub mut">12А ВВГ · ${esc(w.p||'')} · ${esc(w.pump||'')} · ${esc(w.st||'')}</div>
+   <div class="grid g3" style="margin-top:10px">${kv('Qж',fmt(w.q,0),'м³')}${kv('Qн',fmt(w.n,1),'т')}${kv('Обводн.',fmt(w.w,0),'%')}${kv('План Qн',fmt(w.pl,1),'т')}${kv('% плана',sc.pc!=null?fmt(sc.pc,0):'—','%')}${kv('Ндин',typeof w.nd==='number'?fmt(w.nd,0):esc(w.nd||'—'),'м')}</div>
+   ${sc.fall?`<div class="note" style="border-left:4px solid #c0392b"><b>Падение Qн:</b> в среднем за 2 недели ${fmt(sc.med,1)} → сейчас ${fmt(w.n,1)} т/сут</div>`:''}${!sc.work?`<div class="note" style="border-left:4px solid #c0392b"><b>Скважина стоит</b> (${esc(w.st||'—')}). Потери плана ${fmt(w.pl,1)} т/сут</div>`:''}
+   <div class="card" style="margin:10px 0"><h3 style="font-size:13px">Нефть, т/сут (90 сут)</h3>${chart({labels:lab,series:[{n:'Qн',c:C.fact,t:'bar',v:col('n')},{n:'План',c:C.plan,t:'line',dash:1,v:h.map(()=>w.pl)}],h:150})}<h3 style="font-size:13px;margin-top:8px">Жидкость и обводнённость</h3>${chart({labels:lab,series:[{n:'Qж, м³',c:C.blue,t:'line',v:col('q')}],h:120})}${chart({labels:lab,series:[{n:'Обводнённость, %',c:C.bad,t:'line',v:col('w')}],h:110})}<h3 style="font-size:13px;margin-top:8px">Ндин и давления</h3>${chart({labels:lab,series:[{n:'Ндин, м',c:C.violet,t:'line',v:col('nd')}],h:110})}${chart({labels:lab,series:[{n:'Рбуф',c:C.blue,t:'line',v:col('pb')},{n:'Рзатр',c:'#d98a00',t:'line',v:col('pz')}],h:110})}</div>
+   <div class="tw"><table><tbody>${row('Горизонт',w.h)}${row('Назначение',w.p)}${row('Насос',w.pump)}${row('Обороты',w.rpm!=null?w.rpm+' об/мин':'')}${row('Над насосом',w.ab!=null?fmt(w.ab,0)+' м':'')}${row('Рбуф / Рзатр',(w.pb!=null||w.pz!=null)?fmt(w.pb,1)+' / '+fmt(w.pz,1)+' атм':'')}${row('Туст',w.tu!=null?w.tu+' °C':'')}${row('Мех. примеси',w.sand!=null?w.sand+'':'')}${row('Интервал перфорации',w.perf)}${row('Эф. мощность пласта',w.eff)}${row('Планшайба / пакер',w.pk)}${row('ГИС ПП',w.gis)}${row('Глубинные пробы',w.dp)}${row('Газовый фактор',w.gf)}${row('Плотность, вязкость',w.pv)}${row('Накопленная добыча',fmt(w.cn,0)+' т нефти · '+fmt(w.cq,0)+' м³ жидкости')}</tbody></table></div>
+   ${evs.length?`<div class="sub" style="margin-top:10px"><b>События</b> (примечание в своде)</div>${evs.map(e=>`<div class="al i"><div class="ic" style="width:auto;min-width:50px;font-size:11px">${e[0]?e[0].slice(8,10)+'.'+e[0].slice(5,7):'—'}</div><div>${esc(e[1])}</div></div>`).join('')}`:''}
+   ${notes.length?`<div class="sub" style="margin-top:10px"><b>Примечания по дням</b></div>${notes.map(r=>`<div class="al i"><div class="ic" style="width:auto;min-width:50px;font-size:11px">${r[0].slice(8,10)}.${r[0].slice(5,7)}</div><div>${esc(r[I('note')])}</div></div>`).join('')}`:''}${cmp}`); }
+function vOilField(){
   const M=curM(), m=S.cm?.oil??M, key=S.ok||'oil', s=D.series[key]; const a=arr(key,m); const dp=s.dayPlan[m];
   const labels=a.map((_,i)=>i+1);
   const fundM=m; const idl=fp('idle',fundM), idq=fp('idleOil',fundM);
@@ -966,6 +1034,8 @@ function bindView(){
   v.querySelectorAll('[data-k]').forEach(e=>e.addEventListener('click',()=>showK(e.dataset.k)));
   v.querySelectorAll('[data-go]').forEach(e=>e.addEventListener('click',()=>{S.tab=e.dataset.go;render(true)}));
   v.querySelectorAll('[data-ms] button').forEach(b=>b.addEventListener('click',()=>{ const id=b.parentElement.dataset.ms; S.cm=S.cm||{}; const map={oilf:'oil'}; S.cm[map[id]||id]=+b.dataset.m; if(id==='oil'||id==='oilf')S.cm.oil=+b.dataset.m; const y=scrollY; render(); scrollTo(0,y); }));
+  v.querySelectorAll('[data-os]').forEach(b=>b.addEventListener('click',()=>{S.os=b.dataset.os;render(true)}));
+  v.querySelectorAll('[data-cw]').forEach(b=>b.addEventListener('click',()=>showCoastWell(b.dataset.cw)));
   v.querySelectorAll('[data-ok]').forEach(b=>b.addEventListener('click',()=>{S.ok=b.dataset.ok;const y=scrollY;render();scrollTo(0,y)}));
   v.querySelectorAll('[data-ic]').forEach(b=>b.addEventListener('click',()=>{ const n=b.dataset.ic; S.ic=S.ic||['Ожидание ПРС','в ПРС','Периодические','Регулирование','Высокообводненные']; const ix=S.ic.findIndex(s=>n.toLowerCase().startsWith(s.toLowerCase())||s.toLowerCase().startsWith(n.toLowerCase())); if(ix>=0)S.ic.splice(ix,1); else S.ic.push(n); if(!S.ic.length)S.ic=[n]; const y=scrollY;render();scrollTo(0,y)}));
   v.querySelectorAll('[data-uf]').forEach(b=>b.addEventListener('click',()=>{S.uf=b.dataset.uf;const y=scrollY;render();scrollTo(0,y)}));
@@ -984,7 +1054,7 @@ function heatYear(key,id){ const s=D.series[key], M=curM(); if(!s) return '';
   const rows=[]; for(let m=1;m<=M;m++){ const a=arr(key,m); if(!a.length) continue; const dp=(s.dayPlan||{})[m]||(s.noPlan?medArr(a):0); rows.push({m,a,dp}); }
   if(!rows.length) return '';
   const head=`<div class="hm hh"><span></span><div class="cells">${Array.from({length:31},(_,i)=>`<i class="dh d2">${i+1}</i>`).join('')}</div><span></span></div>`;
-  const body=rows.map(({m,a,dp})=>{ const f=sum(a), pl=dp?dp*a.length:null, pc=pl?f/pl*100:null; // для рядов без плана dp — медиана месяца
+  const body=rows.map(({m,a,dp})=>{ const nn=a.filter(x=>typeof x==='number').length, f=sum(a), pl=dp?dp*nn:null, pc=pl?f/pl*100:null; // для рядов без плана dp — медиана месяца
     return `<div class="hm"><span class="hl">${MS[m-1]}</span><div class="cells">${Array.from({length:31},(_,i)=>i<a.length?`<i class="${hcCls(a[i],dp)}" data-hc="${key}|${m}|${i}"></i>`:'<i class="hn" style="opacity:.25"></i>').join('')}</div><span class="hp num ${pc!=null&&pc<98?'bad':''}" style="flex-basis:44px">${pc!=null?fmt(pc,0)+'%':fmt(f/a.length,0)}</span></div>`; }).join('');
   return `<div class="hmw" id="hm-${id}">${head}${body}</div><div class="hinfo"><div class="hh0">Нажмите на квадрат — здесь появятся цифры дня и примечание</div></div>
    <div class="lg" style="margin-top:8px"><span><i style="background:#8fd0b0"></i>≥98% плана</span><span><i style="background:#f2d27f"></i>93–98%</span><span><i style="background:#f0a070"></i>85–93%</span><span><i style="background:#e0584a"></i>&lt;85%</span></div>
