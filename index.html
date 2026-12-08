@@ -193,6 +193,7 @@ td.nm{font-weight:700;white-space:normal;min-width:130px;max-width:210px}
 .rc{display:flex;gap:9px;font-size:13.5px;padding:5px 0}.rc>span{color:var(--em);font-weight:800}
 .nav button{font-size:10px;padding:6px 0 4px}.nav button svg{width:21px;height:21px}
 .gz{border-bottom:1px solid var(--line);padding:6px 0}.gz summary{cursor:pointer;font-size:14px;padding:4px 0}
+.tbar{display:flex;justify-content:flex-end;gap:2px;margin:6px 0 -4px}.cpi{border:0;background:transparent;padding:5px;border-radius:8px;line-height:0;cursor:pointer;vertical-align:middle}.cpi svg{width:17px;height:17px;stroke:#0f6b4b;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}.cpi .i-ok{display:none}.cpi.ok .i-copy{display:none}.cpi.ok .i-ok{display:inline}.cpi.ok svg{stroke:#2e9d5b}.cpi:active{background:#e3efe9}.cpi.row{opacity:.4;position:absolute;right:0;top:50%;transform:translateY(-50%);padding:3px}td.cph{position:relative;padding-right:24px!important}.cpi.row svg{width:14px;height:14px}.cpi.row:hover,.cpi.row.ok{opacity:1}.hinfo .hd .cpi{margin-left:6px}
 @keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}@keyframes pop{from{opacity:0;transform:scale(.4)}to{opacity:1;transform:none}}
 #view>.card,#view>.grid>.kc,#view>.sec{animation:rise .45s ease both}#view>.card:nth-of-type(2){animation-delay:.06s}#view>.card:nth-of-type(3){animation-delay:.12s}
 .cells i{animation:pop .35s ease both}.cells i:nth-child(5n){animation-delay:.05s}.cells i:nth-child(5n+1){animation-delay:.1s}.cells i:nth-child(5n+2){animation-delay:.15s}.cells i:nth-child(5n+3){animation-delay:.2s}
@@ -328,7 +329,7 @@ function hbars(items,o={}){ // items:[{t,s,v,vs,hot}]
   const mx=Math.max(1,...items.map(i=>i.v)); return items.map(i=>`<div class="hb ${i.hot?'hot':''}"><div class="t">${i.t}${i.s?`<small>${i.s}</small>`:''}</div><div class="tr"><i style="width:${Math.max(i.v>0?2:0,i.v/mx*100)}%;${i.c?'background:'+i.c:''}"></i></div><div class="v num">${i.vt??fmt(i.v,o.d||0)}${i.vs?`<small>${i.vs}</small>`:''}</div></div>`).join(''); }
 
 /* ======================= шторка ======================= */
-function openSheet(html){ $('#shB').innerHTML=html; $('#sheet').classList.add('on'); $('#bk').classList.add('on'); $('#sheet').scrollTop=0; bindCharts($('#shB')); }
+function openSheet(html){ $('#shB').innerHTML=html; $('#sheet').classList.add('on'); $('#bk').classList.add('on'); $('#sheet').scrollTop=0; bindCharts($('#shB')); enhanceTables($('#shB')); }
 function closeSheet(){ $('#sheet').classList.remove('on'); $('#bk').classList.remove('on'); }
 
 /* ======================= вкладки ======================= */
@@ -352,10 +353,142 @@ function countUp(){ if(matchMedia('(prefers-reduced-motion:reduce)').matches) re
   document.querySelectorAll('#view .big.num').forEach(el=>{ const n=el.firstChild; if(!n||n.nodeType!==3) return; const t=n.textContent.trim(); if(!/^\d[\d\s\u00a0]*(,\d+)?$/.test(t)) return;
     const dec=(t.split(',')[1]||'').length, to=parseFloat(t.replace(/[\s\u00a0]/g,'').replace(',','.')); if(!isFinite(to)||to<10) return; const t0=performance.now();
     (function f(now){ const k=Math.min(1,(now-t0)/700), e=1-Math.pow(1-k,3); n.textContent=(to*e).toLocaleString('ru-RU',{minimumFractionDigits:dec,maximumFractionDigits:dec}); if(k<1) requestAnimationFrame(f); else n.textContent=t; })(t0); }); }
+
+/* ======================= КОПИРОВАНИЕ / EXCEL (из Balans_BMTS) ======================= */
+function nk(c){return String(c).toLowerCase().replace(/ё/g,'е').replace(/[^0-9a-zа-я]+/g,' ').trim()}
+function colRoles(cells){
+  /* роли колонок по заголовкам: наименование слева; жёлтые: размер разницы и в наличии; оранжевая: обозначение склада; «Может взять» считается формулой */
+  var roles=[],g=-1,a=-1,x=-1;
+  cells.forEach(function(c,j){var k=nk(c);
+    roles[j]=(k==='наименование'||/^партия (\d{4}|без года)$/.test(k))?'name':(k==='размер разницы'||k==='в наличии баланс')?'yel':k==='обозначение склада'?'org':k==='может взять'?'grn':'';
+    if(k==='размер разницы')g=j;else if(k==='в наличии баланс')a=j;else if(k==='может взять')x=j});
+  return {roles:roles,f:(g>=0&&a>=0&&x>=0)?{g:g,a:a,x:x}:null};
+}
+function tsvToHtml(text){
+  /* таблица для вставки в Excel: тонкие границы, жирные заголовки, выравнивание по центру, цветные колонки, формула «Может взять» (ширину столбцов Excel из буфера не берёт) */
+  function h(x){return String(x).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+  var rows=text.split('\n').map(function(l){return l===''?null:l.split('\t')});
+  var BD='border:.5pt solid windowtext;padding:0 5px;white-space:nowrap;vertical-align:middle;';
+  var FILL={yel:'background:#FFFF00;',org:'background:#FFC000;',grn:'background:#C6EFCE;'};
+  var out='<table border="0" cellpadding="0" cellspacing="0" style="border-collapse:collapse;font-family:Calibri,Arial,sans-serif;font-size:11pt">',hdr=true,R={roles:[],f:null};
+  rows.forEach(function(r){
+    if(!r){out+='<tr><td style="border:0"></td></tr>';return}
+    if(r.length<2){out+='<tr><td colspan="4" style="border:0;font-weight:bold;white-space:nowrap">'+h(r[0])+'</td></tr>';hdr=true;return}
+    if(hdr)R=colRoles(r);
+    out+='<tr>'+r.map(function(c,j){
+      var ro=R.roles[j]||'',st=BD+'text-align:'+((!hdr&&ro==='name')?'left':'center')+';'+(FILL[ro]||'')+(hdr?'font-weight:bold;':''),at='';
+      if(!hdr&&R.f&&j===R.f.x){var num=c.replace(',','.');at=' x:num="'+h(num)+'" x:fmla="=MAX(0,MIN(RC['+(R.f.g-j)+'],RC['+(R.f.a-j)+']))"'}
+      return '<td style="'+st+'"'+at+'>'+h(c)+'</td>';
+    }).join('')+'</tr>';hdr=false;
+  });
+  return '<html xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="utf-8"></head><body>'+out+'</table></body></html>';
+}
+function writeClip(text,cb){
+  var html=/\t/.test(text)?tsvToHtml(text):null;
+  function fallback(){
+    var ok=false,done=false;
+    function onCopy(e){if(!e.clipboardData)return;e.clipboardData.setData('text/plain',text);if(html)e.clipboardData.setData('text/html',html);e.preventDefault();done=true}
+    document.addEventListener('copy',onCopy);
+    var ta=document.createElement('textarea');ta.value=text;ta.style.cssText='position:fixed;top:0;left:0;opacity:0';document.body.appendChild(ta);ta.select();
+    try{ok=document.execCommand('copy')}catch(e){}
+    document.removeEventListener('copy',onCopy);document.body.removeChild(ta);cb(ok||done);
+  }
+  if(navigator.clipboard&&window.isSecureContext){
+    var p;
+    try{
+      p=(html&&window.ClipboardItem&&navigator.clipboard.write)
+        ?navigator.clipboard.write([new ClipboardItem({'text/plain':new Blob([text],{type:'text/plain'}),'text/html':new Blob([html],{type:'text/html'})})])
+        :navigator.clipboard.writeText(text);
+    }catch(e){p=Promise.reject(e)}
+    p.then(function(){cb(true)},fallback);
+  }else fallback();
+}
+
+/* ---------- скачать .xlsx: настоящий файл Excel с границами, жирной шапкой и шириной столбцов по тексту ---------- */
+var CRCT=null;
+function crc32(u){
+  if(!CRCT){CRCT=[];for(var n=0;n<256;n++){var c=n;for(var k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;CRCT[n]=c>>>0}}
+  var c=0xFFFFFFFF;for(var i=0;i<u.length;i++)c=CRCT[(c^u[i])&255]^(c>>>8);return (c^0xFFFFFFFF)>>>0;
+}
+function zipStore(files){
+  var enc=new TextEncoder(),parts=[],cen=[],off=0;
+  function u16(v){return [v&255,(v>>>8)&255]}
+  function u32(v){return [v&255,(v>>>8)&255,(v>>>16)&255,(v>>>24)&255]}
+  files.forEach(function(f){
+    var nm=enc.encode(f.name),d=enc.encode(f.data),crc=crc32(d);
+    var lh=[0x50,0x4B,3,4].concat(u16(20),u16(0x0800),u16(0),u16(0),u16(0x21),u32(crc),u32(d.length),u32(d.length),u16(nm.length),u16(0));
+    parts.push(new Uint8Array(lh),nm,d);
+    cen.push([0x50,0x4B,1,2].concat(u16(20),u16(20),u16(0x0800),u16(0),u16(0),u16(0x21),u32(crc),u32(d.length),u32(d.length),u16(nm.length),u16(0),u16(0),u16(0),u16(0),u32(0),u32(off)),nm);
+    off+=lh.length+nm.length+d.length;
+  });
+  var cparts=[];cen.forEach(function(c){cparts.push(c instanceof Uint8Array?c:new Uint8Array(c))});
+  var csize=0;cparts.forEach(function(c){csize+=c.length});
+  var end=new Uint8Array([0x50,0x4B,5,6].concat(u16(0),u16(0),u16(files.length),u16(files.length),u32(csize),u32(off),u16(0)));
+  return new Blob(parts.concat(cparts,[end]),{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+}
+function tsvToXlsx(text){
+  function x(s){return String(s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+  function colName(i){var s='';i++;while(i>0){var m=(i-1)%26;s=String.fromCharCode(65+m)+s;i=Math.floor((i-1)/26)}return s}
+  var rows=text.split('\n').map(function(l){return l===''?null:l.split('\t')}),w=[],hdr=true,hdrRows={};
+  rows.forEach(function(r,ri){
+    if(!r)return;
+    if(r.length<2){hdr=true;return}
+    if(hdr)hdrRows[ri]=1;
+    r.forEach(function(c,j){var len=0;for(var k=0;k<c.length;k++)len+=/[A-ZА-ЯЁ]/.test(c.charAt(k))?1.25:1.1;w[j]=Math.max(w[j]||0,len+(hdr?1.5:0))});hdr=false;
+  });
+  var cols=w.map(function(n,j){return '<col min="'+(j+1)+'" max="'+(j+1)+'" width="'+Math.min(100,Math.max(8,Math.ceil(n+2)))+'" customWidth="1"/>'}).join('');
+  var sd='',first=-1,R={roles:[],f:null};
+  rows.forEach(function(r,ri){
+    var rn=ri+1;
+    if(!r){return}
+    if(r.length<2){sd+='<row r="'+rn+'"><c r="A'+rn+'" s="3" t="inlineStr"><is><t xml:space="preserve">'+x(r[0])+'</t></is></c></row>';return}
+    if(first<0)first=ri;
+    if(hdrRows[ri])R=colRoles(r);
+    sd+='<row r="'+rn+'">'+r.map(function(c,j){
+      var ref=colName(j)+rn,ro=R.roles[j]||'',isH=!!hdrRows[ri],st=isH?(ro==='yel'?6:ro==='org'?8:ro==='grn'?10:2):(ro==='yel'?5:ro==='org'?7:ro==='grn'?9:ro==='name'?4:1);
+      if(!isH&&R.f&&j===R.f.x&&/^-?\d+(,\d+)?$/.test(c))return '<c r="'+ref+'" s="'+st+'"><f>MAX(0,MIN('+colName(R.f.g)+rn+','+colName(R.f.a)+rn+'))</f><v>'+c.replace(',','.')+'</v></c>';
+      if(!hdrRows[ri]&&/^-?(0|[1-9]\d{0,11})(,\d{1,3})?$/.test(c))return '<c r="'+ref+'" s="'+st+'"><v>'+c.replace(',','.')+'</v></c>';
+      return c===''?'<c r="'+ref+'" s="'+st+'"/>':'<c r="'+ref+'" s="'+st+'" t="inlineStr"><is><t xml:space="preserve">'+x(c)+'</t></is></c>';
+    }).join('')+'</row>';
+  });
+  var single=Object.keys(hdrRows).length===1&&first===0;
+  var NS='http://schemas.openxmlformats.org/spreadsheetml/2006/main',H='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
+  return zipStore([
+    {name:'[Content_Types].xml',data:H+'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>'},
+    {name:'_rels/.rels',data:H+'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'},
+    {name:'xl/workbook.xml',data:H+'<workbook xmlns="'+NS+'" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Данные" sheetId="1" r:id="rId1"/></sheets></workbook>'},
+    {name:'xl/_rels/workbook.xml.rels',data:H+'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'},
+    {name:'xl/styles.xml',data:H+'<styleSheet xmlns="'+NS+'"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="5"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFFF00"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFC000"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFC6EFCE"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"><color auto="1"/></left><right style="thin"><color auto="1"/></right><top style="thin"><color auto="1"/></top><bottom style="thin"><color auto="1"/></bottom><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="11"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="0" fontId="1" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf><xf numFmtId="0" fontId="0" fillId="2" borderId="1" xfId="0" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="0" fontId="0" fillId="3" borderId="1" xfId="0" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="0" fontId="1" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="0" fontId="0" fillId="4" borderId="1" xfId="0" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="0" fontId="1" fillId="4" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>'},
+    {name:'xl/worksheets/sheet1.xml',data:H+'<worksheet xmlns="'+NS+'"><sheetViews><sheetView workbookViewId="0">'+(single?'<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>':'')+'</sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols>'+cols+'</cols><sheetData>'+sd+'</sheetData></worksheet>'}
+  ]);
+}
+function downloadXlsx(text,name){
+  var blob=tsvToXlsx(text),a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();
+  setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},1500);
+}
+
+const IC_COPY='<svg class="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg><svg class="i-ok" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+const IC_DL='<svg viewBox="0 0 24 24"><path d="M12 4v11"/><path d="M7.5 11l4.5 4.5 4.5-4.5"/><path d="M5 20h14"/></svg>';
+function cleanCell(t){ t=String(t).replace(/[\n\r\t]+/g,' ').replace(/\s+/g,' ').trim(); const u=t.replace(/[\s\u00a0]/g,'').replace(/[−–]/g,'-').replace(/^\+/,'');
+  return /^-?\d+(,\d+)?$/.test(u)?u:t; }
+function tableTSV(tb){ const rows=[]; tb.querySelectorAll('tr').forEach(tr=>{ const r=[]; [...tr.children].forEach(c=>{ if(c.classList.contains('cpc')) return; const cp=c.cloneNode(true); cp.querySelectorAll('.cpi').forEach(x=>x.remove()); r.push(cleanCell(cp.innerText||cp.textContent)); for(let k=1;k<(+c.colSpan||1);k++) r.push(''); }); if(r.some(x=>x!=='')) rows.push(r.join('\t')); }); return rows.join('\n'); }
+function rowTSV(tr){ const r=[]; [...tr.children].forEach(c=>{ const cp=c.cloneNode(true); cp.querySelectorAll('.cpi').forEach(x=>x.remove()); r.push(cleanCell(cp.innerText||cp.textContent)); }); return r.join('\t'); }
+function cpFlash(btn,ok){ if(!btn) return; btn.classList.toggle('ok',!!ok); setTimeout(()=>btn.classList.remove('ok'),1200); }
+function fileStamp(){ return new Date().toISOString().slice(0,10); }
+function enhanceTables(root){ (root||document).querySelectorAll('table').forEach(tb=>{ if(tb.dataset.cp||tb.closest('.nocp')||tb.rows.length<2) return; tb.dataset.cp=1;
+  const wrap=tb.closest('.tw')||tb.parentElement; if(!wrap.previousElementSibling||!wrap.previousElementSibling.classList.contains('tbar')){ const bar=document.createElement('div'); bar.className='tbar'; bar.innerHTML=`<button class="cpi" data-act="tcopy" title="Копировать таблицу для Excel" aria-label="Копировать таблицу">${IC_COPY}</button><button class="cpi" data-act="tdl" title="Скачать Excel" aria-label="Скачать Excel">${IC_DL}</button>`; bar._tb=tb; wrap.parentNode.insertBefore(bar,wrap); }
+  tb.querySelectorAll('tbody tr').forEach(tr=>{ const c=tr.cells[0]; if(!c||c.querySelector('.cpi')) return; const b=document.createElement('button'); b.className='cpi row'; b.dataset.act='rcopy'; b.title='Копировать строку'; b.setAttribute('aria-label','Копировать строку'); b.innerHTML=IC_COPY; c.classList.add('cph'); c.appendChild(b); }); }); }
+function tsvName(){ return 'svodki-'+(S.tab||'tab')+'-'+fileStamp()+'.xlsx'; }
+document.addEventListener('click',e=>{ const b=e.target.closest('.cpi[data-act]'); if(!b) return; e.stopPropagation(); e.preventDefault(); const act=b.dataset.act; let text='';
+  if(act==='rcopy'){ const tr=b.closest('tr'); text=rowTSV(tr); }
+  else if(act==='tcopy'||act==='tdl'){ const tb=b.closest('.tbar')._tb; text=tableTSV(tb); }
+  else if(act==='tsv'){ text=b.dataset.tsv; }
+  if(!text) return; if(act==='tdl'){ downloadXlsx(text,tsvName()); cpFlash(b,true); } else writeClip(text,ok=>cpFlash(b,ok)); },true);
 function render(top){ document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===S.tab));
   const dd=D.meta.day; $('#dLbl').textContent=`${S.day} ${MG[curM()-1]}`; $('#dPrev').disabled=S.day<=1; $('#dNext').disabled=S.day>=dd; $('#dToday').hidden=S.day>=dd;
   const fn={home:vHome,oil:vOil,idle:vIdle,ppd:vPpd,steam:vSteam,liq:vLiq,gas:vGas,wells:vWells,more:vMore}[S.tab]; $('#view').innerHTML=staleNote()+fn(); bindCharts($('#view')); bindView(); if(S.tab==='wells'&&WS) bindWells();
-  countUp(); if(top) window.scrollTo({top:0}); }
+  enhanceTables($('#view')); countUp(); if(top) window.scrollTo({top:0}); }
 
 /* ======================= ГЛАВНАЯ ======================= */
 const KP=['oil','sd','steam','volga','ozpv'];
@@ -779,7 +912,7 @@ function heatYear(key,id){ const s=D.series[key], M=curM(); if(!s) return '';
 function heatInfo(el){ const [key,m,i]=el.dataset.hc.split('|'); const s=D.series[key], a=arr(key,+m), v=a[+i], dp=(s.dayPlan||{})[m]||(s.noPlan?medArr(a):0), nt=notesOf(key==='gasK'||key==='gasA'?'gas':key,`${D.meta.year||+D.meta.date.slice(0,4)}-${String(m).padStart(2,'0')}-${String(+i+1).padStart(2,'0')}`); const dev=dp?v-dp:null, pc=dp?v/dp*100:null;
   const box=el.closest('.hmw').parentElement.querySelector('.hinfo'); if(!box) return;
   el.closest('.hmw').querySelectorAll('i.sel').forEach(x=>x.classList.remove('sel')); el.classList.add('sel');
-  box.innerHTML=`<div class="hd">${+i+1} ${MG[m-1]} · ${esc(s.name)}</div><div class="h3c"><div><small>${s.noPlan?'Медиана':'План'}</small><b>${dp?fmt(dp):'—'}</b></div><div class="mid"><small>Факт, ${s.unit}</small><b>${fmt(v)}</b></div><div><small>Отклонение</small><b class="${dev==null?'':Math.round(dev)<0?'bad':Math.round(dev)>0?'good':''}">${dev==null?'—':sgn(dev)}<i>${pc!=null?' '+fmt(pc,1)+'%':''}</i></b></div></div>`+`${nt.length?`<div class="hn2"><b>Примечание:</b> ${nt.map(esc).join(' ✦ ')}</div>`:''}`; }
+  box.innerHTML=`<div class="hd">${+i+1} ${MG[m-1]} · ${esc(s.name)}<button class="cpi" data-act="tsv" data-tsv="${esc(['Дата','Показатель','План','Факт','Отклонение'].join('\t')+'\n'+[(+i+1)+' '+MG[m-1],s.name,dp?Math.round(dp):'',Math.round(v),dev==null?'':Math.round(dev)].join('\t'))}" title="Копировать">${IC_COPY}</button></div><div class="h3c"><div><small>${s.noPlan?'Медиана':'План'}</small><b>${dp?fmt(dp):'—'}</b></div><div class="mid"><small>Факт, ${s.unit}</small><b>${fmt(v)}</b></div><div><small>Отклонение</small><b class="${dev==null?'':Math.round(dev)<0?'bad':Math.round(dev)>0?'good':''}">${dev==null?'—':sgn(dev)}<i>${pc!=null?' '+fmt(pc,1)+'%':''}</i></b></div></div>`+`${nt.length?`<div class="hn2"><b>Примечание:</b> ${nt.map(esc).join(' ✦ ')}</div>`:''}`; }
 function openPop(h){ let p=document.getElementById('pop'); if(!p){ p=document.createElement('div'); p.id='pop'; document.body.appendChild(p); p.addEventListener('click',()=>p.classList.remove('on')); } p.innerHTML=`<div class="pc">${h}<div class="ph2">нажмите, чтобы закрыть</div></div>`; p.classList.add('on'); }
 
 /* ======================= ГАЗ ======================= */
