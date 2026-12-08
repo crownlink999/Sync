@@ -53,6 +53,9 @@ def parse(s, end_date=None):
     mi = -1
     d = 0
     pend = []
+    noyear = False
+    if end_date is not None and not any(YR.match(_norm_tok(t)) or re.match(r'^\d{4}-[ЯФМАИСОНД]$', _norm_tok(t)) for t in tokenize(s)):
+        noyear = True; y = 0
     for t0 in tokenize(s):
         t = _norm_tok(t0)
         m = YR.match(t)
@@ -89,6 +92,16 @@ def parse(s, end_date=None):
             pend.append(t)
     if pend and rec:
         rec[-1]['ev'].extend(pend)
+    if noyear and rec:
+        # год неизвестен: последняя запись = end_date; считаем назад по смене месяцев
+        last = rec[-1]
+        shift = end_date.year - last['y']
+        for x in rec:
+            x['y'] += shift
+        # если последняя запись по месяцу позже end_date (перескок) — сдвигаем на год назад
+        if dt.date(last['y'], last['m'], 1) > end_date.replace(day=1):
+            for x in rec:
+                x['y'] -= 1
     return rec
 
 

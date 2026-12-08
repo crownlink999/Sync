@@ -248,4 +248,66 @@ print('Σ Qн по скважинам %.1f  (Сводная «текущий»: 
 print('по категориям:', dict(collections.Counter(w['c'] for w in wells)))
 ok = abs(tot_q - (cur[1] or 0)) < 5 and abs(tot_n - (cur[2] or 0)) < 5
 print('СВЕРКА:', 'OK' if ok else 'РАСХОЖДЕНИЕ!')
+# ---- прибрежка (12А ВВГ, метка «Участок по НИПИ») из Well Status: обновляет data/coast.json ----
+def update_coast():
+    cp = os.path.join(os.path.dirname(os.path.abspath(OUT)), 'coast.json')
+    if not os.path.exists(cp):
+        return
+    C = json.load(open(cp, encoding='utf-8'))
+    cw = [w for w in wells if w.get('nip') == 'Western_costal']
+    if len(cw) < 30:
+        return
+    day = REP.isoformat()
+    byid = {w['id']: w for w in C['wells']}
+    for w in cw:
+        c = byid.get(w['id'])
+        if not c:
+            c = {'id': w['id'], 'g': '12а ввг', 'pl': None}
+            C['wells'].append(c); C['hist'][w['id']] = []
+        for k, s in (('q', 'q'), ('n', 'n'), ('w', 'w'), ('nd', 'dl'), ('rpm', 'rpm'), ('pump', 'pm'), ('st', 'st')):
+            if w.get(s) is not None:
+                c[k] = w[s]
+    if day > C['asof']:
+        last = dt.date.fromisoformat(C['asof'])
+        # недостающие дни: история скважин из WS (по дате), иначе перенос последнего значения
+        cur = {w['id']: w for w in cw}
+        hq = {}
+        for r in ws.iter_rows(min_row=5, max_col=95, values_only=True):
+            if r[0] == 1 and str(r[3]).strip().replace('.0', '') in cur and txt(r[65]).startswith('NIPI_Western'):
+                e = dte(r[30])
+                if e:
+                    hq[str(r[3]).strip().replace('.0', '')] = {d.isoformat(): x['v'] for d, x in wshist.to_dates(wshist.parse(r[41], e))}
+        d = last + dt.timedelta(days=1)
+        while d <= REP:
+            ds = d.isoformat()
+            tq = tn = ndv = 0; nn = 0; cnt = 0
+            for c in C['wells']:
+                h = C['hist'].setdefault(c['id'], [])
+                prev = h[-1] if h else [None] * 13
+                if ds == day:
+                    q, n, wc, nd = c.get('q'), c.get('n'), c.get('w'), c.get('nd')
+                else:
+                    q = hq.get(c['id'], {}).get(ds, prev[1])
+                    wc, nd = prev[3], prev[7]
+                    n = round(q * (1 - (wc or 0) / 100) * 0.939, 3) if q is not None else prev[2]
+                row = list(prev); row[0] = ds; row[1] = q; row[2] = n; row[3] = wc; row[7] = nd; row[12] = ''
+                if ds == day:
+                    row[10] = c.get('rpm', row[10])
+                h.append(row)
+                tq += q if isinstance(q, (int, float)) else 0; tn += n if isinstance(n, (int, float)) else 0
+                if isinstance(nd, (int, float)) and nd:
+                    ndv += nd; nn += 1
+                if isinstance(q, (int, float)) and q > 0:
+                    cnt += 1
+            pl = C['dyn'][-1].get('pl') if C['dyn'] else None
+            C['dyn'].append({'d': ds, 'pl': pl, 'q': round(tq, 1), 'n': round(tn, 3),
+                             'w': round((1 - tn / tq / 0.939) * 100, 3) if tq else None,
+                             'nd': round(ndv / nn, 3) if nn else None, 'c': cnt, 'note': ''})
+            d += dt.timedelta(days=1)
+        C['asof'] = day
+    json.dump(C, open(cp, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
+    print('прибрежка из Well Status: %d скв., на %s' % (len(cw), C['asof']))
+
+update_coast()
 sys.exit(0 if ok else 3)
+
