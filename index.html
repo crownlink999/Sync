@@ -239,7 +239,7 @@ td.nm{font-weight:700;white-space:normal;min-width:130px;max-width:210px}
 /* ======================= утилиты ======================= */
 const $=(s,e=document)=>e.querySelector(s);
 const fmt=(n,d=0)=>n==null||isNaN(n)?'—':Number(n).toLocaleString('ru-RU',{maximumFractionDigits:d,minimumFractionDigits:d}).replace(/ /g,' ');
-const sgn=(n,d=0)=>n==null||isNaN(n)?'—':(n>0.0001?'+':n<-0.0001?'−':'')+fmt(Math.abs(n),d);
+const sgn=(n,d=0)=>{ if(n==null||isNaN(n)) return '—'; const r=Math.round(Math.abs(n)*Math.pow(10,d))/Math.pow(10,d); return (r===0?'':n>0?'+':'−')+fmt(r,d); };
 const sum=a=>a.reduce((s,x)=>s+(typeof x==='number'?x:0),0);
 const pct=(a,b)=>b?a/b*100:null;
 const MR=['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
@@ -384,7 +384,7 @@ function kcard(key){ const k=K(key,S.day), p=pct(k.mtdFact,k.mtdPlan), dp=k.dayP
   <div class="big num">${fmt(k.dayFact)}<small>${k.unit}/сут</small></div><div class="pl">план за сутки ${fmt(k.dayPlan)}</div>
   ${spark(k.series.slice(Math.max(0,S.day-14),S.day),k.dayPlan,KCOL[key])}
   <div class="bar ${bc}"><i style="width:${Math.min(100,p)}%"></i></div>
-  <div class="mt"><span>с нач. месяца ${fmt(k.mtdFact)}</span><b class="${k.mtdDev<0?'bad':'good'}">${sgn(k.mtdDev)}</b></div></button>`; }
+  <div class="mt"><span>с нач. месяца ${fmt(k.mtdFact)}</span><b class="${Math.round(k.mtdDev)<0?'bad':Math.round(k.mtdDev)>0?'good':''}">${sgn(k.mtdDev)}</b></div></button>`; }
 function alerts(){
   const A=[], d=S.day, M=curM(), i=d-1;
   const add=(lvl,t,s)=>A.push({lvl,t,s});
@@ -418,7 +418,7 @@ function alerts(){
 function weeklyTable(only){
   let rows=[['oil','Добыча нефти, т'],['sd','Сдача нефти, т'],['bitum','Сдача нефти на битум, т'],['steam','Закачка пара, т'],['volga','Волжская вода, м³'],['ozpv','Опресн. вода ОЗПВ, м³'],['gasK','Газ Каламкас, договор, м³'],['gasA','Попутный газ, ОТМ, м³']]; if(only) rows=rows.filter(r=>only.includes(r[0]));
   const body=rows.map(([key,nm])=>{ let k; if(key==='bitum'){ const b=D.summary.bitum; k={mtdFact:b.mtdFact,mtdPlan:0,mtdDev:b.mtdFact,monthPlan:null,yearPlan:null,ytdPlan:null,ytdFact:b.ytdFact,ytdDev:null}; } else k=K(key,S.day);
-    const cl=v=>v==null?'':(v<0?'bad':'good');
+    const cl=v=>v==null?'':(Math.round(v)<0?'bad':Math.round(v)>0?'good':'');
     return `<tr class="clk" data-k="${key}"><td class="nm">${nm}</td><td class="num">${fmt(k.monthPlan)}</td><td class="num">${k.mtdPlan?fmt(k.mtdPlan):'—'}</td><td class="num"><b>${fmt(k.mtdFact)}</b></td><td class="num ${k.mtdPlan?cl(k.mtdDev):''}"><b>${k.mtdPlan?sgn(k.mtdDev):'—'}</b></td>
     <td class="num">${fmt(k.yearPlan)}</td><td class="num">${k.ytdPlan?fmt(k.ytdPlan):'—'}</td><td class="num"><b>${fmt(k.ytdFact)}</b></td><td class="num ${k.ytdPlan?cl(k.ytdDev):''}"><b>${k.ytdPlan?sgn(k.ytdDev):'—'}</b></td></tr>`; }).join('');
   return `<div class="tw"><table><thead><tr class="ph"><th></th><th colspan="4">С начала месяца</th><th colspan="4">С начала года</th></tr><tr><th>Показатель</th><th>План мес.</th><th>План</th><th>Факт</th><th>Откл.</th><th>План год</th><th>План</th><th>Факт</th><th>Откл.</th></tr></thead><tbody>${body}</tbody></table></div><div class="note">Нажмите строку — график по дням и месяцам. План с начала месяца = суточный план × число дней.</div>`; }
@@ -489,7 +489,7 @@ function renderSheetK(){ const key=S.sk,s=D.series[key],M=curM(); const k=K(key,
   <div class="card" style="margin:0"><h3>По дням — ${MR[m-1]}</h3>${chart({labels,series:[{n:'Факт',c:C.fact,t:'bar',v:a,cf:(v)=>dp&&v<dp*.97?C.bad:C.fact},...(dp?[{n:'План',c:C.plan,t:'line',dash:1,v:dpArr}]:[])],h:220,tl:i=>`${i+1} ${MG[m-1]}`})}</div>
   ${dp?`<div class="card"><h3>Накопительно: факт и план</h3>${chart({labels,series:[{n:'План',c:C.plan,t:'line',dash:1,v:cumP},{n:'Факт',c:C.fact,t:'area',v:cumF}],h:200,tl:i=>`${i+1} ${MG[m-1]}`,extra:i=>`<div style="margin-top:3px">Откл.: <b style="display:inline">${sgn(cumF[i]-cumP[i])}</b></div>`})}</div>`:''}
   <div class="card"><h3>По месяцам</h3>${chart({labels:mons.map(j=>MS[j-1]),series:[{n:'Факт',c:C.fact,t:'bar',v:mrows.map(r=>r.f),cf:(v,i)=>mrows[i].pl&&v<mrows[i].pl*.98?C.bad:C.fact},{n:'План',c:C.plan,t:'line',v:mrows.map(r=>r.pl),w:2}],h:210,extra:i=>mrows[i].dev!=null?`<div style="margin-top:3px">Откл.: <b style="display:inline">${sgn(mrows[i].dev)}</b></div>`:''})}
-  <div class="tw"><table><thead><tr><th>Месяц</th><th>План</th><th>Факт</th><th>Откл.</th><th>%</th></tr></thead><tbody>${mrows.slice().reverse().map(r=>`<tr><td class="nm">${MR[r.j-1]}${r.j===M?` <span class="pill">до ${S.day}-го</span>`:''}</td><td class="num">${r.pl?fmt(r.pl):'—'}</td><td class="num"><b>${fmt(r.f)}</b></td><td class="num ${r.dev<0?'bad':'good'}">${r.dev!=null?sgn(r.dev):'—'}</td><td class="num">${r.pl?fmt(pct(r.f,r.pl),1)+'%':'—'}</td></tr>`).join('')}</tbody></table></div></div>`);
+  <div class="tw"><table><thead><tr><th>Месяц</th><th>План</th><th>Факт</th><th>Откл.</th><th>%</th></tr></thead><tbody>${mrows.slice().reverse().map(r=>`<tr><td class="nm">${MR[r.j-1]}${r.j===M?` <span class="pill">до ${S.day}-го</span>`:''}</td><td class="num">${r.pl?fmt(r.pl):'—'}</td><td class="num"><b>${fmt(r.f)}</b></td><td class="num ${r.Math.round(dev)<0?'bad':Math.round(dev)>0?'good':''}">${r.dev!=null?sgn(r.dev):'—'}</td><td class="num">${r.pl?fmt(pct(r.f,r.pl),1)+'%':'—'}</td></tr>`).join('')}</tbody></table></div></div>`);
   $('#smChips').addEventListener('click',e=>{const b=e.target.closest('button'); if(b){S.sm=+b.dataset.sm; renderSheetK();}});
 }
 
@@ -739,7 +739,7 @@ function vMore(){
   <div class="sec">Химреагенты</div>
   <div class="card" style="margin-top:8px"><h3>Расход на ${S.day} ${MG[M-1]}</h3><div class="tw"><table><thead><tr><th>Реагент</th><th>Сутки</th><th>Δ</th><th>Ср. мес.</th></tr></thead><tbody>${ch.filter(r=>at(r.v,i)!=null&&at(r.v,i)!==0).map(r=>{const v=at(r.v,i),p=at(r.v,i-1),av=sum(r.v)/Math.max(1,r.v.length); return `<tr><td class="nm">${cleanL(r.l)}</td><td class="num"><b>${fmt(v,v<500?1:0)}</b></td><td class="num ${v<p?'':'warn'}">${p!=null?sgn(v-p,v<500?1:0):'—'}</td><td class="num">${fmt(av,v<500?1:0)}</td></tr>`}).join('')}</tbody></table></div></div>
   <div class="sec">Техника и парк</div>
-  <div class="card" style="margin-top:8px"><div class="tw"><table><thead><tr><th>Техника ГПУ</th><th>План</th><th>Факт</th><th>Откл.</th></tr></thead><tbody>${T.tech.rows.map(r=>`<tr><td class="nm">${r.l}</td><td class="num">${r.plan}</td><td class="num"><b>${r.fact}</b></td><td class="num ${r.dev<0?'bad':'good'}">${sgn(r.dev)}</td></tr>`).join('')}</tbody></table></div>
+  <div class="card" style="margin-top:8px"><div class="tw"><table><thead><tr><th>Техника ГПУ</th><th>План</th><th>Факт</th><th>Откл.</th></tr></thead><tbody>${T.tech.rows.map(r=>`<tr><td class="nm">${r.l}</td><td class="num">${r.plan}</td><td class="num"><b>${r.fact}</b></td><td class="num ${r.Math.round(dev)<0?'bad':Math.round(dev)>0?'good':''}">${sgn(r.dev)}</td></tr>`).join('')}</tbody></table></div>
   <div class="note">По гаражам: ${T.tech.garage.map(r=>`${r.l} ${r.fact}/${r.plan} (${sgn(r.dev)})`).join(' · ')}. Причины отклонений: ${T.tech.reasons.filter(r=>r.v).map(r=>`${r.l} ${sgn(r.v)}`).join(', ')}.</div></div>
   <div class="card"><h3>Товарный парк и потери по актам</h3><div class="pl mut">Остаток в парке: <b class="num">${fmt(T.park.left)} т</b> · откачка РВС ${T.park.rvs||'—'}: ${T.park.note||'—'}</div>
   ${T.acts.map(a=>`<div class="al w"><div class="ic">▲</div><div><b>${a.cause}</b><div class="s">${a.wells} скв. · Qж ${a.q} м³ · Qн ${a.qn} т</div></div></div>`).join('')}</div>`;
@@ -779,7 +779,7 @@ function heatYear(key,id){ const s=D.series[key], M=curM(); if(!s) return '';
 function heatInfo(el){ const [key,m,i]=el.dataset.hc.split('|'); const s=D.series[key], a=arr(key,+m), v=a[+i], dp=(s.dayPlan||{})[m]||(s.noPlan?medArr(a):0), nt=notesOf(key==='gasK'||key==='gasA'?'gas':key,`${D.meta.year||+D.meta.date.slice(0,4)}-${String(m).padStart(2,'0')}-${String(+i+1).padStart(2,'0')}`); const dev=dp?v-dp:null, pc=dp?v/dp*100:null;
   const box=el.closest('.hmw').parentElement.querySelector('.hinfo'); if(!box) return;
   el.closest('.hmw').querySelectorAll('i.sel').forEach(x=>x.classList.remove('sel')); el.classList.add('sel');
-  box.innerHTML=`<div class="hd">${+i+1} ${MG[m-1]} · ${esc(s.name)}</div><div class="h3c"><div><small>${s.noPlan?'Медиана':'План'}</small><b>${dp?fmt(dp):'—'}</b></div><div class="mid"><small>Факт, ${s.unit}</small><b>${fmt(v)}</b></div><div><small>Отклонение</small><b class="${dev==null?'':dev<0?'bad':'good'}">${dev==null?'—':sgn(dev)}<i>${pc!=null?' '+fmt(pc,1)+'%':''}</i></b></div></div>`+`${nt.length?`<div class="hn2"><b>Примечание:</b> ${nt.map(esc).join(' ✦ ')}</div>`:''}`; }
+  box.innerHTML=`<div class="hd">${+i+1} ${MG[m-1]} · ${esc(s.name)}</div><div class="h3c"><div><small>${s.noPlan?'Медиана':'План'}</small><b>${dp?fmt(dp):'—'}</b></div><div class="mid"><small>Факт, ${s.unit}</small><b>${fmt(v)}</b></div><div><small>Отклонение</small><b class="${dev==null?'':Math.round(dev)<0?'bad':Math.round(dev)>0?'good':''}">${dev==null?'—':sgn(dev)}<i>${pc!=null?' '+fmt(pc,1)+'%':''}</i></b></div></div>`+`${nt.length?`<div class="hn2"><b>Примечание:</b> ${nt.map(esc).join(' ✦ ')}</div>`:''}`; }
 function openPop(h){ let p=document.getElementById('pop'); if(!p){ p=document.createElement('div'); p.id='pop'; document.body.appendChild(p); p.addEventListener('click',()=>p.classList.remove('on')); } p.innerHTML=`<div class="pc">${h}<div class="ph2">нажмите, чтобы закрыть</div></div>`; p.classList.add('on'); }
 
 /* ======================= ГАЗ ======================= */
