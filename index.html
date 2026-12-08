@@ -193,7 +193,7 @@ td.nm{font-weight:700;white-space:normal;min-width:130px;max-width:210px}
 .rc{display:flex;gap:9px;font-size:13.5px;padding:5px 0}.rc>span{color:var(--em);font-weight:800}
 .nav button{font-size:10px;padding:6px 0 4px}.nav button svg{width:21px;height:21px}
 .gz{border-bottom:1px solid var(--line);padding:6px 0}.gz summary{cursor:pointer;font-size:14px;padding:4px 0}
-.tbar{display:flex;justify-content:flex-end;gap:2px;margin:6px 0 -4px}.cpi{border:0;background:transparent;padding:5px;border-radius:8px;line-height:0;cursor:pointer;vertical-align:middle}.cpi svg{width:17px;height:17px;stroke:#0f6b4b;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}.cpi .i-ok{display:none}.cpi.ok .i-copy{display:none}.cpi.ok .i-ok{display:inline}.cpi.ok svg{stroke:#2e9d5b}.cpi:active{background:#e3efe9}.cpi.row{opacity:.4;position:absolute;right:0;top:50%;transform:translateY(-50%);padding:3px}td.cph{position:relative;padding-right:24px!important}.cpi.row svg{width:14px;height:14px}.cpi.row:hover,.cpi.row.ok{opacity:1}.hinfo .hd .cpi{margin-left:6px}
+.tbar.abs{position:absolute;top:4px;right:6px;margin:0;z-index:2}.tbar{display:flex;justify-content:flex-end;gap:2px;margin:6px 0 -4px}.cpi{border:0;background:transparent;padding:5px;border-radius:8px;line-height:0;cursor:pointer;vertical-align:middle}.cpi svg{width:17px;height:17px;stroke:#0f6b4b;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}.cpi .i-ok{display:none}.cpi.ok .i-copy{display:none}.cpi.ok .i-ok{display:inline}.cpi.ok svg{stroke:#2e9d5b}.cpi:active{background:#e3efe9}.cpi.row{opacity:.4;position:absolute;right:0;top:50%;transform:translateY(-50%);padding:3px}td.cph{position:relative;padding-right:24px!important}.cpi.row svg{width:14px;height:14px}.cpi.row:hover,.cpi.row.ok{opacity:1}.hinfo .hd .cpi{margin-left:6px}
 @keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}@keyframes pop{from{opacity:0;transform:scale(.4)}to{opacity:1;transform:none}}
 #view>.card,#view>.grid>.kc,#view>.sec{animation:rise .45s ease both}#view>.card:nth-of-type(2){animation-delay:.06s}#view>.card:nth-of-type(3){animation-delay:.12s}
 .cells i{animation:pop .35s ease both}.cells i:nth-child(5n){animation-delay:.05s}.cells i:nth-child(5n+1){animation-delay:.1s}.cells i:nth-child(5n+2){animation-delay:.15s}.cells i:nth-child(5n+3){animation-delay:.2s}
@@ -383,8 +383,8 @@ function tsvToHtml(text){
   });
   return '<html xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="utf-8"></head><body>'+out+'</table></body></html>';
 }
-function writeClip(text,cb){
-  var html=/\t/.test(text)?tsvToHtml(text):null;
+function writeClip(text,cb,htmlOv){
+  var html=htmlOv||(/\t/.test(text)?tsvToHtml(text):null);
   function fallback(){
     var ok=false,done=false;
     function onCopy(e){if(!e.clipboardData)return;e.clipboardData.setData('text/plain',text);if(html)e.clipboardData.setData('text/html',html);e.preventDefault();done=true}
@@ -470,21 +470,92 @@ function downloadXlsx(text,name){
 
 const IC_COPY='<svg class="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg><svg class="i-ok" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 const IC_DL='<svg viewBox="0 0 24 24"><path d="M12 4v11"/><path d="M7.5 11l4.5 4.5 4.5-4.5"/><path d="M5 20h14"/></svg>';
-function cleanCell(t){ t=String(t).replace(/[\n\r\t]+/g,' ').replace(/\s+/g,' ').trim(); const u=t.replace(/[\s\u00a0]/g,'').replace(/[−–]/g,'-').replace(/^\+/,'');
-  return /^-?\d+(,\d+)?$/.test(u)?u:t; }
-function tableTSV(tb){ const rows=[]; tb.querySelectorAll('tr').forEach(tr=>{ const r=[]; [...tr.children].forEach(c=>{ if(c.classList.contains('cpc')) return; const cp=c.cloneNode(true); cp.querySelectorAll('.cpi').forEach(x=>x.remove()); r.push(cleanCell(cp.innerText||cp.textContent)); for(let k=1;k<(+c.colSpan||1);k++) r.push(''); }); if(r.some(x=>x!=='')) rows.push(r.join('\t')); }); return rows.join('\n'); }
-function rowTSV(tr){ const r=[]; [...tr.children].forEach(c=>{ const cp=c.cloneNode(true); cp.querySelectorAll('.cpi').forEach(x=>x.remove()); r.push(cleanCell(cp.innerText||cp.textContent)); }); return r.join('\t'); }
+
+/* ---- модель блока: строки ячеек {t,v,f,b,c,g,a,bd,w} -> TSV / HTML / XLSX с форматами сайта ---- */
+function cleanCell(t){ t=String(t).replace(/[\n\r\t]+/g,' ').replace(/\s+/g,' ').trim(); const u=t.replace(/[\s ]/g,'').replace(/[−–]/g,'-').replace(/^\+/,'');
+  return /^-?\d+(,\d+)?%?$/.test(u)?u:t; }
+function hexOf(c){ const m=/rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?/.exec(c||''); if(!m) return null; if(m[4]!==undefined&&+m[4]<.2) return null; return [m[1],m[2],m[3]].map(x=>('0'+Math.round(+x).toString(16)).slice(-2)).join('').toUpperCase(); }
+function mkCell(text,o){ o=o||{}; let t=cleanCell(text), v=null, f=null;
+  if(/^-?\d+(,\d+)?$/.test(t)){ v=parseFloat(t.replace(',','.')); const d=(t.split(',')[1]||'').length; f=d?'#,##0.'+'0'.repeat(d):'#,##0'; if(Math.abs(v)<1000&&!d) f='0'; }
+  else if(/^-?\d+(,\d+)?%$/.test(t)){ v=parseFloat(t.replace(',','.'))/100; const d=(t.split(',')[1]||'').replace('%','').length; f=d?'0.'+'0'.repeat(d)+'%':'0%'; }
+  return Object.assign({t,v,f,bd:1},o); }
+const DEF_COL=()=>hexOf(getComputedStyle(document.body).color);
+function elCell(c,hdr){ const cp=c.cloneNode(true); cp.querySelectorAll('.cpi').forEach(x=>x.remove()); const txt=cp.innerText||cp.textContent;
+  const cs=getComputedStyle(c); const inner=[...c.querySelectorAll('b,strong,.bad,.good,.warn,span,small,i')].filter(x=>!x.classList.contains('cpi'))[0];
+  const is=inner?getComputedStyle(inner):cs; let col=hexOf(is.color)||hexOf(cs.color), b=(+cs.fontWeight>=600)||(+is.fontWeight>=600);
+  if(col===DEF_COL()) col=null; let g=hexOf(cs.backgroundColor); if(g==='FAFBF9'||g==='FFFFFF') g=null;
+  const al=cs.textAlign==='right'||cs.textAlign==='end'?'r':cs.textAlign==='center'?'c':'l';
+  const o={b,c:col,g,a:al}; if(hdr){ o.b=1; o.g='E4EEE8'; o.c=null; o.a=al==='l'?'l':'c'; } return mkCell(txt,o); }
+function tableModel(tb){ const rows=[],merges=[]; let ri=0; tb.querySelectorAll('tr').forEach(tr=>{ const r=[]; let ci=0; [...tr.children].forEach(c=>{ const hdr=c.tagName==='TH'; r.push(elCell(c,hdr)); const cs=+c.colSpan||1; for(let k=1;k<cs;k++) r.push(mkCell('',{g:hdr?'E4EEE8':null})); if(cs>1) merges.push([ri,ci,ri,ci+cs-1]); ci+=cs; }); if(r.some(x=>x.t!=='')){ rows.push(r); ri++; } else {merges.length&&0;} }); return {rows,merges}; }
+function heatModel2(hmw){ const H=x=>mkCell(String(x),{b:1,g:'E4EEE8',a:'c'}); const hd=[...hmw.querySelectorAll('.hh .cells i')].map(i=>i.dataset.d||i.textContent);
+  const rows=[[H('')].concat(hd.map(H),[H('Сейчас')])]; hmw.querySelectorAll('.hm:not(.hh)').forEach(row=>{ const lab=row.querySelector('.hl'); const r=[mkCell(lab?lab.innerText.replace(/\s+/g,' '):'',{b:1,a:'l'})]; row.querySelectorAll('.cells i').forEach(i=>{ const g=hexOf(getComputedStyle(i).backgroundColor); const v=i.dataset.v; const c=mkCell(v===undefined||v===''?'':String(Math.round(+v*10)/10).replace('.',','),{g:v===''?null:g,a:'c'}); r.push(c); }); const hp=row.querySelector('.hp'); r.push(mkCell(hp?hp.innerText:'',{b:1})); rows.push(r); });
+  return {rows,merges:[]}; }
+function heatModel(hmw){ const f=hmw.querySelector('[data-hc]'); if(!f) return heatModel2(hmw); const key=f.dataset.hc.split('|')[0], s=D.series[key]; const rows=[[mkCell('Месяц',{b:1,g:'E4EEE8',a:'c'})].concat(Array.from({length:31},(_,i)=>mkCell(String(i+1),{b:1,g:'E4EEE8',a:'c'})),['Факт','План','%'].map(x=>mkCell(x,{b:1,g:'E4EEE8',a:'c'})))];
+  hmw.querySelectorAll('.hm:not(.hh)').forEach(row=>{ const cells=[...row.querySelectorAll('.cells i')]; const m=(f=>f&&+f.dataset.hc.split('|')[1])(row.querySelector('[data-hc]')); if(!m) return; const a=arr(key,m), dp=(s.dayPlan||{})[m]||(s.noPlan?medArr(a):0), fa=sum(a);
+    const r=[mkCell(row.querySelector('.hl').innerText.trim(),{b:1,a:'l'})]; cells.forEach((i,k)=>{ const g=hexOf(getComputedStyle(i).backgroundColor); const has=i.dataset.hc; const c=mkCell(has&&a[k]!=null?String(Math.round(a[k])):'',{g:has?g:null,a:'c'}); if(has&&a[k]!=null){ c.v=Math.round(a[k]); c.f='#,##0'; } r.push(c); });
+    r.push(mkCell(String(Math.round(fa)),{b:1}),mkCell(dp?String(Math.round(dp*a.length)):'—'),mkCell(dp?(fa/(dp*a.length)).toFixed(3).replace('.',',')+'':'',{})); const pc=dp?fa/(dp*a.length):null; const last=r[r.length-1]; if(pc!=null){ last.t=(pc*100).toFixed(1).replace('.',',')+'%'; last.v=pc; last.f='0.0%'; last.c=pc<.98?'C0392B':null; last.b=1; } rows.push(r); });
+  return {rows,merges:[],widths:[10].concat(Array(31).fill(5.5),[11,11,8]),title:s.name}; }
+function chartModel(el){ const c=CH[el.id]; if(!c) return null; const o=c.o, H=x=>mkCell(x,{b:1,g:'E4EEE8',a:'c'});
+  const rows=[[H('')].concat(o.series.map(x=>H(x.n)))]; o.labels.forEach((l,i)=>{ const r=[mkCell(String(o.tl?String(o.tl(i)).replace(/<[^>]*>/g,''):l),{b:1,a:'l'})]; o.series.forEach(x=>{ const v=x.v[i]; if(typeof v!=='number'){ r.push(mkCell('')); return; } const d=Math.abs(v)<10&&v%1?'#,##0.00':v%1?'#,##0.0':'#,##0'; const cc=mkCell(String(v));cc.t=String(v).replace('.',',');cc.v=v;cc.f=d;cc.a='r'; r.push(cc); }); rows.push(r); }); return {rows,merges:[]}; }
+function linesModel(el,head){ const cp=el.cloneNode(true); cp.querySelectorAll('.cpi,.tbar,svg,button,.hinfo').forEach(x=>x.remove()); const rows=(cp.innerText||'').split('\n').map(x=>x.trim()).filter(Boolean).map(x=>[mkCell(x,{w:1,a:'l',bd:0})]); return {rows,merges:[],widths:[70]}; }
+function leafTexts(el){ const o=[]; (function w(n){ if(n.nodeType===3){ const t=n.textContent.replace(/\s+/g,' ').trim(); if(t) o.push(t); return; } if(n.nodeType!==1) return; const kids=[...n.childNodes]; if(kids.every(k=>k.nodeType===3||(k.nodeType===1&&/^(B|I|SMALL|SPAN|EM)$/.test(k.tagName)&&!k.querySelector('div,p')))){ const t=(n.innerText||n.textContent).replace(/\s+/g,' ').trim(); if(t) o.push(t); return; } kids.forEach(w); })(el); return o; }
+function tilesModel(grid){ const rows=[]; grid.querySelectorAll('.kc').forEach(k=>{ const cp=k.cloneNode(true); cp.querySelectorAll('svg,.cpi,button').forEach(x=>x.remove()); const L=leafTexts(cp); rows.push(L.map((x,i)=>mkCell(x,{b:i===0||i===1,a:'l'}))); }); return {rows,merges:[]}; }
+function todoModel(card){ const H=x=>mkCell(x,{b:1,g:'E4EEE8',a:'c'}); const rows=[['№','Срочность','Что','Детали','Действие'].map(H)];
+  card.querySelectorAll('.td').forEach(td=>rows.push(tdRow(td))); return {rows,merges:[],widths:[5,12,48,60,60]}; }
+function tdRow(td){ const pr=td.classList.contains('b')?'C0392B':td.classList.contains('w')?'B87500':'3D6A99'; const tg=td.querySelector('.tg'); const tl=td.querySelector('.tl'); const t2=tl.cloneNode(true); t2.querySelectorAll('.tg').forEach(x=>x.remove());
+  return [mkCell(td.querySelector('.tn').innerText,{b:1,a:'c'}),mkCell(tg?tg.innerText:'',{b:1,c:pr,a:'c'}),mkCell(t2.innerText,{b:1,w:1,a:'l'}),mkCell(td.querySelector('.s').innerText,{w:1,a:'l'}),mkCell((td.querySelector('.ta').innerText||'').replace(/^→\s*/,''),{w:1,a:'l'})]; }
+function modelTSV(m){ return m.rows.map(r=>r.map(c=>c.t).join('\t')).join('\n'); }
+function modelHTML(m){ const E=x=>String(x).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); let o='<table border="0" cellpadding="0" cellspacing="0" style="border-collapse:collapse;font-family:Calibri,Arial,sans-serif;font-size:11pt">';
+  m.rows.forEach((r,ri)=>{ o+='<tr>'; let skip=0; r.forEach((c,ci)=>{ const mg=(m.merges||[]).find(x=>x[0]===ri&&x[1]===ci); if(!mg&&(m.merges||[]).some(x=>x[0]===ri&&ci>x[1]&&ci<=x[3])) return; const st=(c.bd?'border:.5pt solid windowtext;':'')+'padding:0 5px;vertical-align:middle;'+(c.w?'white-space:normal;':'white-space:nowrap;')+'text-align:'+(c.a==='r'?'right':c.a==='c'?'center':'left')+';'+(c.b?'font-weight:bold;':'')+(c.c?'color:#'+c.c+';':'')+(c.g?'background:#'+c.g+';':'');
+      const at=c.v!=null?' x:num="'+c.v+'"':''; o+='<td style="'+st+'"'+(mg?' colspan="'+(mg[3]-mg[1]+1)+'"':'')+at+'>'+E(c.t)+'</td>'; }); o+='</tr>'; });
+  return '<html xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="utf-8"></head><body>'+o+'</table></body></html>'; }
+function modelXLSX(m,name){ const X=x=>String(x).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  const col=i=>{ let s='';i++;while(i>0){const k=(i-1)%26;s=String.fromCharCode(65+k)+s;i=Math.floor((i-1)/26)}return s};
+  const fonts=['<font><sz val="11"/><name val="Calibri"/></font>'], fills=['<fill><patternFill patternType="none"/></fill>','<fill><patternFill patternType="gray125"/></fill>'], nf=[], xfs=['<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'], cache={};
+  const idx=(arr,x)=>{ let i=arr.indexOf(x); if(i<0){arr.push(x);i=arr.length-1} return i; };
+  const sid=c=>{ const k=[c.b?1:0,c.c||'',c.g||'',c.a||'',c.f||'',c.bd?1:0,c.w?1:0].join('|'); if(cache[k]!==undefined) return cache[k];
+    const fi=(c.b||c.c)?idx(fonts,'<font>'+(c.b?'<b/>':'')+'<sz val="11"/>'+(c.c?'<color rgb="FF'+c.c+'"/>':'')+'<name val="Calibri"/></font>'):0;
+    const gi=c.g?idx(fills,'<fill><patternFill patternType="solid"><fgColor rgb="FF'+c.g+'"/><bgColor indexed="64"/></patternFill></fill>'):0;
+    let ni=0; if(c.f){ if(c.f==='0') ni=1; else if(c.f==='#,##0') ni=3; else if(c.f==='#,##0.00') ni=4; else if(c.f==='0%') ni=9; else if(c.f==='0.00%') ni=10; else ni=164+idx(nf,c.f); }
+    const al='<alignment horizontal="'+(c.a==='r'?'right':c.a==='c'?'center':'left')+'" vertical="center"'+(c.w?' wrapText="1"':'')+'/>';
+    xfs.push('<xf numFmtId="'+ni+'" fontId="'+fi+'" fillId="'+gi+'" borderId="'+(c.bd?1:0)+'" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1">'+al+'</xf>'); return cache[k]=xfs.length-1; };
+  const w=[]; m.rows.forEach(r=>r.forEach((c,j)=>{ const l=c.t.length*1.15+2; if(!c.w) w[j]=Math.max(w[j]||0,l); }));
+  const widths=m.widths||w.map(x=>Math.min(60,Math.max(7,Math.ceil(x||7))));
+  const cols=widths.map((x,j)=>'<col min="'+(j+1)+'" max="'+(j+1)+'" width="'+x+'" customWidth="1"/>').join('');
+  let sd=''; m.rows.forEach((r,ri)=>{ sd+='<row r="'+(ri+1)+'">'+r.map((c,j)=>{ const ref=col(j)+(ri+1), st=sid(c); if(c.v!=null) return '<c r="'+ref+'" s="'+st+'"><v>'+c.v+'</v></c>'; return c.t===''?'<c r="'+ref+'" s="'+st+'"/>':'<c r="'+ref+'" s="'+st+'" t="inlineStr"><is><t xml:space="preserve">'+X(c.t)+'</t></is></c>'; }).join('')+'</row>'; });
+  const mg=(m.merges||[]).length?'<mergeCells count="'+m.merges.length+'">'+m.merges.map(x=>'<mergeCell ref="'+col(x[1])+(x[0]+1)+':'+col(x[3])+(x[2]+1)+'"/>').join('')+'</mergeCells>':'';
+  const NS='http://schemas.openxmlformats.org/spreadsheetml/2006/main', H='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
+  const styles=H+'<styleSheet xmlns="'+NS+'">'+(nf.length?'<numFmts count="'+nf.length+'">'+nf.map((f,i)=>'<numFmt numFmtId="'+(164+i)+'" formatCode="'+X(f)+'"/>').join('')+'</numFmts>':'')+'<fonts count="'+fonts.length+'">'+fonts.join('')+'</fonts><fills count="'+fills.length+'">'+fills.join('')+'</fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"><color auto="1"/></left><right style="thin"><color auto="1"/></right><top style="thin"><color auto="1"/></top><bottom style="thin"><color auto="1"/></bottom><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="'+xfs.length+'">'+xfs.join('')+'</cellXfs></styleSheet>';
+  return zipStore([
+   {name:'[Content_Types].xml',data:H+'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>'},
+   {name:'_rels/.rels',data:H+'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'},
+   {name:'xl/workbook.xml',data:H+'<workbook xmlns="'+NS+'" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Данные" sheetId="1" r:id="rId1"/></sheets></workbook>'},
+   {name:'xl/_rels/workbook.xml.rels',data:H+'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'},
+   {name:'xl/styles.xml',data:styles},
+   {name:'xl/worksheets/sheet1.xml',data:H+'<worksheet xmlns="'+NS+'"><sheetViews><sheetView workbookViewId="0"/></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols>'+cols+'</cols><sheetData>'+sd+'</sheetData>'+mg+'</worksheet>'}]); }
 function cpFlash(btn,ok){ if(!btn) return; btn.classList.toggle('ok',!!ok); setTimeout(()=>btn.classList.remove('ok'),1200); }
 function fileStamp(){ return new Date().toISOString().slice(0,10); }
-function enhanceTables(root){ (root||document).querySelectorAll('table').forEach(tb=>{ if(tb.dataset.cp||tb.closest('.nocp')||tb.rows.length<2) return; tb.dataset.cp=1;
-  const wrap=tb.closest('.tw')||tb.parentElement; if(!wrap.previousElementSibling||!wrap.previousElementSibling.classList.contains('tbar')){ const bar=document.createElement('div'); bar.className='tbar'; bar.innerHTML=`<button class="cpi" data-act="tcopy" title="Копировать таблицу для Excel" aria-label="Копировать таблицу">${IC_COPY}</button><button class="cpi" data-act="tdl" title="Скачать Excel" aria-label="Скачать Excel">${IC_DL}</button>`; bar._tb=tb; wrap.parentNode.insertBefore(bar,wrap); }
-  tb.querySelectorAll('tbody tr').forEach(tr=>{ const c=tr.cells[0]; if(!c||c.querySelector('.cpi')) return; const b=document.createElement('button'); b.className='cpi row'; b.dataset.act='rcopy'; b.title='Копировать строку'; b.setAttribute('aria-label','Копировать строку'); b.innerHTML=IC_COPY; c.classList.add('cph'); c.appendChild(b); }); }); }
 function tsvName(){ return 'svodki-'+(S.tab||'tab')+'-'+fileStamp()+'.xlsx'; }
-document.addEventListener('click',e=>{ const b=e.target.closest('.cpi[data-act]'); if(!b) return; e.stopPropagation(); e.preventDefault(); const act=b.dataset.act; let text='';
-  if(act==='rcopy'){ const tr=b.closest('tr'); text=rowTSV(tr); }
-  else if(act==='tcopy'||act==='tdl'){ const tb=b.closest('.tbar')._tb; text=tableTSV(tb); }
+function mkBar(src,abs){ const bar=document.createElement('div'); bar.className='tbar'+(abs?' abs':''); bar.innerHTML=`<button class="cpi" data-act="bcopy" title="Копировать для Excel" aria-label="Копировать">${IC_COPY}</button><button class="cpi" data-act="bdl" title="Скачать Excel" aria-label="Скачать Excel">${IC_DL}</button>`; bar._m=src; return bar; }
+function enhanceTables(root){ root=root||document;
+  root.querySelectorAll('table').forEach(tb=>{ if(tb.dataset.cp||tb.closest('.nocp')||tb.rows.length<2) return; tb.dataset.cp=1; const wrap=tb.closest('.tw')||tb.parentElement; wrap.parentNode.insertBefore(mkBar(()=>tableModel(tb)),wrap);
+    tb.querySelectorAll('tbody tr').forEach(tr=>{ const c=tr.cells[0]; if(!c||c.querySelector('.cpi')) return; const b=document.createElement('button'); b.className='cpi row'; b.dataset.act='rcopy'; b.title='Копировать строку'; b.setAttribute('aria-label','Копировать строку'); b.innerHTML=IC_COPY; c.classList.add('cph'); c.appendChild(b); }); });
+  root.querySelectorAll('.hmw').forEach(h=>{ if(h.dataset.cp) return; h.dataset.cp=1; h.parentNode.insertBefore(mkBar(()=>heatModel(h)),h); });
+  root.querySelectorAll('.ch').forEach(c=>{ if(c.dataset.cp||c.closest('.nocp')) return; c.dataset.cp=1; c.parentNode.insertBefore(mkBar(()=>chartModel(c)),c); });
+  root.querySelectorAll('.card').forEach(card=>{ if(card.dataset.cp||card.closest('.nocp')) return; if(card.querySelector('.td')){ card.dataset.cp=1; const f=card.querySelector('.td'); f.parentNode.insertBefore(mkBar(()=>todoModel(card)),f);
+      card.querySelectorAll('.td').forEach(td=>{ if(td.querySelector('.cpi')) return; const b=document.createElement('button'); b.className='cpi row'; b.dataset.act='trow'; b.title='Копировать пункт'; b.innerHTML=IC_COPY; td.style.position='relative'; td.appendChild(b); }); } });
+  root.querySelectorAll('.grid').forEach(g=>{ if(g.dataset.cp||g.closest('.nocp')) return; if(g.querySelectorAll(':scope>.kc').length>=2){ g.dataset.cp=1; g.parentNode.insertBefore(mkBar(()=>tilesModel(g)),g); } });
+  root.querySelectorAll('.card').forEach(card=>{ if(card.dataset.cp||card.closest('.nocp')) return; if(card.querySelector('table,.hmw,.ch,.td,.tbar')) return; if((card.innerText||'').length<50) return; card.dataset.cp=1; card.style.position='relative'; card.appendChild(mkBar(()=>linesModel(card),true)); });
+  root.querySelectorAll('.al').forEach(a=>{ if(a.dataset.cp||a.closest('.nocp')) return; a.dataset.cp=1; a.style.position='relative'; const b=document.createElement('button'); b.className='cpi row'; b.dataset.act='lrow'; b.title='Копировать'; b.innerHTML=IC_COPY; a.appendChild(b); }); }
+document.addEventListener('click',e=>{ const b=e.target.closest('.cpi[data-act]'); if(!b) return; e.stopPropagation(); e.preventDefault(); const act=b.dataset.act; let text='',html=null;
+  try{
+  if(act==='rcopy'){ const tr=b.closest('tr'); const r=[]; [...tr.children].forEach(c=>r.push(elCell(c,c.tagName==='TH'))); const m={rows:[r],merges:[]}; text=modelTSV(m); html=modelHTML(m); }
+  else if(act==='trow'){ const m={rows:[tdRow(b.closest('.td'))],merges:[]}; text=modelTSV(m); html=modelHTML(m); }
+  else if(act==='lrow'){ const m=linesModel(b.closest('.al')); const t=m.rows.map(r=>r[0].t).join('\t'); text=t; }
+  else if(act==='bcopy'||act==='bdl'){ const bar=b.closest('.tbar'); const m=bar._m(); if(!m||!m.rows.length) return; if(act==='bdl'){ const blob=modelXLSX(m); const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=tsvName(); document.body.appendChild(a); a.click(); setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500); cpFlash(b,true); return; } text=modelTSV(m); html=modelHTML(m); }
   else if(act==='tsv'){ text=b.dataset.tsv; }
-  if(!text) return; if(act==='tdl'){ downloadXlsx(text,tsvName()); cpFlash(b,true); } else writeClip(text,ok=>cpFlash(b,ok)); },true);
+  }catch(err){ console.error(err); return; }
+  if(!text) return; writeClip(text,ok=>cpFlash(b,ok),html); },true);
 function render(top){ document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===S.tab));
   const dd=D.meta.day; $('#dLbl').textContent=`${S.day} ${MG[curM()-1]}`; $('#dPrev').disabled=S.day<=1; $('#dNext').disabled=S.day>=dd; $('#dToday').hidden=S.day>=dd;
   const fn={home:vHome,oil:vOil,idle:vIdle,ppd:vPpd,steam:vSteam,liq:vLiq,gas:vGas,wells:vWells,more:vMore}[S.tab]; $('#view').innerHTML=staleNote()+fn(); bindCharts($('#view')); bindView(); if(S.tab==='wells'&&WS) bindWells();
@@ -622,7 +693,7 @@ function renderSheetK(){ const key=S.sk,s=D.series[key],M=curM(); const k=K(key,
   <div class="card" style="margin:0"><h3>По дням — ${MR[m-1]}</h3>${chart({labels,series:[{n:'Факт',c:C.fact,t:'bar',v:a,cf:(v)=>dp&&v<dp*.97?C.bad:C.fact},...(dp?[{n:'План',c:C.plan,t:'line',dash:1,v:dpArr}]:[])],h:220,tl:i=>`${i+1} ${MG[m-1]}`})}</div>
   ${dp?`<div class="card"><h3>Накопительно: факт и план</h3>${chart({labels,series:[{n:'План',c:C.plan,t:'line',dash:1,v:cumP},{n:'Факт',c:C.fact,t:'area',v:cumF}],h:200,tl:i=>`${i+1} ${MG[m-1]}`,extra:i=>`<div style="margin-top:3px">Откл.: <b style="display:inline">${sgn(cumF[i]-cumP[i])}</b></div>`})}</div>`:''}
   <div class="card"><h3>По месяцам</h3>${chart({labels:mons.map(j=>MS[j-1]),series:[{n:'Факт',c:C.fact,t:'bar',v:mrows.map(r=>r.f),cf:(v,i)=>mrows[i].pl&&v<mrows[i].pl*.98?C.bad:C.fact},{n:'План',c:C.plan,t:'line',v:mrows.map(r=>r.pl),w:2}],h:210,extra:i=>mrows[i].dev!=null?`<div style="margin-top:3px">Откл.: <b style="display:inline">${sgn(mrows[i].dev)}</b></div>`:''})}
-  <div class="tw"><table><thead><tr><th>Месяц</th><th>План</th><th>Факт</th><th>Откл.</th><th>%</th></tr></thead><tbody>${mrows.slice().reverse().map(r=>`<tr><td class="nm">${MR[r.j-1]}${r.j===M?` <span class="pill">до ${S.day}-го</span>`:''}</td><td class="num">${r.pl?fmt(r.pl):'—'}</td><td class="num"><b>${fmt(r.f)}</b></td><td class="num ${r.Math.round(dev)<0?'bad':Math.round(dev)>0?'good':''}">${r.dev!=null?sgn(r.dev):'—'}</td><td class="num">${r.pl?fmt(pct(r.f,r.pl),1)+'%':'—'}</td></tr>`).join('')}</tbody></table></div></div>`);
+  <div class="tw"><table><thead><tr><th>Месяц</th><th>План</th><th>Факт</th><th>Откл.</th><th>%</th></tr></thead><tbody>${mrows.slice().reverse().map(r=>`<tr><td class="nm">${MR[r.j-1]}${r.j===M?` <span class="pill">до ${S.day}-го</span>`:''}</td><td class="num">${r.pl?fmt(r.pl):'—'}</td><td class="num"><b>${fmt(r.f)}</b></td><td class="num ${Math.round(r.dev)<0?'bad':Math.round(r.dev)>0?'good':''}">${r.dev!=null?sgn(r.dev):'—'}</td><td class="num">${r.pl?fmt(pct(r.f,r.pl),1)+'%':'—'}</td></tr>`).join('')}</tbody></table></div></div>`);
   $('#smChips').addEventListener('click',e=>{const b=e.target.closest('button'); if(b){S.sm=+b.dataset.sm; renderSheetK();}});
 }
 
@@ -788,12 +859,12 @@ function hmCls(v,ref){ if(!v) return 'h0'; if(!ref) return 'h3'; const r=v/ref; 
 function vHeat(){ const U=D.units||[]; if(!U.length) return '';
   const N=30, kinds=[['МПГУ-23т','МПГУ-23т (ППГ-3/4)'],['СПГУ-18тн','СПГУ-18тн'],['МПГУ-11тн','МПГУ-11тн']];
   const ser=U.map(u=>uSeries(u,N)); const days=ser[0].map(x=>x);
-  const head=`<div class="hm hh"><span></span><div class="cells">${days.map((x,i)=>`<i class="dh d2">${x.d}</i>`).join('')}</div><span></span></div>`;
+  const head=`<div class="hm hh"><span></span><div class="cells">${days.map((x,i)=>`<i class="dh d2" data-d="${x.d}">${x.d}</i>`).join('')}</div><span></span></div>`;
   const rows=kinds.map(([k,t])=>{ const ix=U.map((u,j)=>j).filter(j=>U[j].kind===k); if(!ix.length) return '';
     return `<div class="hk">${t}</div>`+ix.map(j=>{ const u=U[j], st=u.st||{}; const cur=st.status;
-      return `<div class="hm" data-u="${j}"><span class="hl ${cur==='stop'?'bad':cur==='low'?'warn':''}">№${u.no}${u.where?`<em>${u.where.replace('ППГ-','П')}</em>`:''}</span><div class="cells">${ser[j].map(x=>`<i class="${hmCls(x.v,st.ref)}"></i>`).join('')}</div><span class="hp num">${fmt(st.steam)}</span></div>`; }).join(''); }).join('');
+      return `<div class="hm" data-u="${j}"><span class="hl ${cur==='stop'?'bad':cur==='low'?'warn':''}">№${u.no}${u.where?`<em>${u.where.replace('ППГ-','П')}</em>`:''}</span><div class="cells">${ser[j].map(x=>`<i class="${hmCls(x.v,st.ref)}" data-v="${x.v}"></i>`).join('')}</div><span class="hp num">${fmt(st.steam)}</span></div>`; }).join(''); }).join('');
   const tot=days.map((_,i)=>{ let a=0,b=0; U.forEach((u,j)=>{ a+=ser[j][i].v; b+=(u.st||{}).ref||0; }); return {a,b}; });
-  const totRow=`<div class="hk">Итого по установкам</div><div class="hm"><span class="hl">все</span><div class="cells">${tot.map(t=>`<i class="${hmCls(t.a,t.b)}"></i>`).join('')}</div><span class="hp num">${fmt(tot[tot.length-1].a)}</span></div>`;
+  const totRow=`<div class="hk">Итого по установкам</div><div class="hm"><span class="hl">все</span><div class="cells">${tot.map(t=>`<i class="${hmCls(t.a,t.b)}" data-v="${t.a}"></i>`).join('')}</div><span class="hp num">${fmt(tot[tot.length-1].a)}</span></div>`;
   return `<div class="card"><h3>Выработка пара по дням — последние ${N} суток</h3><div class="sub">цвет каждого дня — выработка к типовой (собственный уровень установки). Нажмите строку — подробности</div>
    <div class="lg" style="margin-top:8px"><span><i style="background:#8fd0b0"></i>≥95%</span><span><i style="background:#f2d27f"></i>70–95%</span><span><i style="background:#f0a070"></i>&lt;70%</span><span><i style="background:#e0584a"></i>не работала</span></div>
    <div class="hmw">${head}${totRow}${rows}</div><div class="note">Видно, с какого дня установка остановилась или просела и сколько дней это длится. Типовая выработка = высокий уровень рабочих дней самой установки за 90 суток.</div></div>`; }
@@ -872,7 +943,7 @@ function vMore(){
   <div class="sec">Химреагенты</div>
   <div class="card" style="margin-top:8px"><h3>Расход на ${S.day} ${MG[M-1]}</h3><div class="tw"><table><thead><tr><th>Реагент</th><th>Сутки</th><th>Δ</th><th>Ср. мес.</th></tr></thead><tbody>${ch.filter(r=>at(r.v,i)!=null&&at(r.v,i)!==0).map(r=>{const v=at(r.v,i),p=at(r.v,i-1),av=sum(r.v)/Math.max(1,r.v.length); return `<tr><td class="nm">${cleanL(r.l)}</td><td class="num"><b>${fmt(v,v<500?1:0)}</b></td><td class="num ${v<p?'':'warn'}">${p!=null?sgn(v-p,v<500?1:0):'—'}</td><td class="num">${fmt(av,v<500?1:0)}</td></tr>`}).join('')}</tbody></table></div></div>
   <div class="sec">Техника и парк</div>
-  <div class="card" style="margin-top:8px"><div class="tw"><table><thead><tr><th>Техника ГПУ</th><th>План</th><th>Факт</th><th>Откл.</th></tr></thead><tbody>${T.tech.rows.map(r=>`<tr><td class="nm">${r.l}</td><td class="num">${r.plan}</td><td class="num"><b>${r.fact}</b></td><td class="num ${r.Math.round(dev)<0?'bad':Math.round(dev)>0?'good':''}">${sgn(r.dev)}</td></tr>`).join('')}</tbody></table></div>
+  <div class="card" style="margin-top:8px"><div class="tw"><table><thead><tr><th>Техника ГПУ</th><th>План</th><th>Факт</th><th>Откл.</th></tr></thead><tbody>${T.tech.rows.map(r=>`<tr><td class="nm">${r.l}</td><td class="num">${r.plan}</td><td class="num"><b>${r.fact}</b></td><td class="num ${Math.round(r.dev)<0?'bad':Math.round(r.dev)>0?'good':''}">${sgn(r.dev)}</td></tr>`).join('')}</tbody></table></div>
   <div class="note">По гаражам: ${T.tech.garage.map(r=>`${r.l} ${r.fact}/${r.plan} (${sgn(r.dev)})`).join(' · ')}. Причины отклонений: ${T.tech.reasons.filter(r=>r.v).map(r=>`${r.l} ${sgn(r.v)}`).join(', ')}.</div></div>
   <div class="card"><h3>Товарный парк и потери по актам</h3><div class="pl mut">Остаток в парке: <b class="num">${fmt(T.park.left)} т</b> · откачка РВС ${T.park.rvs||'—'}: ${T.park.note||'—'}</div>
   ${T.acts.map(a=>`<div class="al w"><div class="ic">▲</div><div><b>${a.cause}</b><div class="s">${a.wells} скв. · Qж ${a.q} м³ · Qн ${a.qn} т</div></div></div>`).join('')}</div>`;
@@ -942,8 +1013,8 @@ function vGas(){ const G=D.gas; if(!G||!Object.keys(G).length) return '<div clas
   const conRows=cons.map(([k,nm])=>({nm,v:val(k),avg:medianOf(gFlat(k,30).map(x=>x.v)),k})).filter(x=>x.v!=null);
   const hmCons=cons.map(([k,nm])=>{ const f=gFlat(k,30); const ref=medianOf(f.map(x=>x.v)); return {nm,f,ref,v:f.length?f[f.length-1].v:null}; });
   const dayH=gFlat('in_total',30);
-  const head=`<div class="hm hh"><span></span><div class="cells">${dayH.map((x,i)=>`<i class="dh">${(i===0||i===dayH.length-1||x.d===1||x.d%10===0)?x.d:''}</i>`).join('')}</div><span></span></div>`;
-  const hm=hmCons.map(c=>`<div class="hm"><span class="hl" style="flex-basis:78px;font-size:11px">${c.nm}</span><div class="cells">${c.f.map(x=>`<i class="${x.v==null||x.v===0?'h0':(x.v/c.ref>=.9&&x.v/c.ref<=1.1)?'h3':(x.v/c.ref>=.75&&x.v/c.ref<=1.25)?'h2':'h1'}"></i>`).join('')}</div><span class="hp num" style="flex-basis:40px">${c.v!=null?fmt(c.v/1000,0):'—'}</span></div>`).join('');
+  const head=`<div class="hm hh"><span></span><div class="cells">${dayH.map((x,i)=>`<i class="dh" data-d="${x.d}">${(i===0||i===dayH.length-1||x.d===1||x.d%10===0)?x.d:''}</i>`).join('')}</div><span></span></div>`;
+  const hm=hmCons.map(c=>`<div class="hm"><span class="hl" style="flex-basis:78px;font-size:11px">${c.nm}</span><div class="cells">${c.f.map(x=>`<i data-v="${x.v==null?'':x.v}" class="${x.v==null||x.v===0?'h0':(x.v/c.ref>=.9&&x.v/c.ref<=1.1)?'h3':(x.v/c.ref>=.75&&x.v/c.ref<=1.25)?'h2':'h1'}"></i>`).join('')}</div><span class="hp num" style="flex-basis:40px">${c.v!=null?fmt(c.v/1000,0):'—'}</span></div>`).join('');
   const lab=a=>a.map(x=>x.d+'.'+String(x.m).padStart(2,'0'));
   const T60=gFlat('in_total',60), O60=gFlat('out_total',60), lb60=lab(T60);
   const mons=Object.keys(G).map(Number).sort((a,b)=>a-b);
