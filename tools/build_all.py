@@ -72,6 +72,9 @@ for path, name in files:
             for r in ws.iter_rows(min_row=4, max_col=3, values_only=True):
                 if isinstance(r[0], dt.datetime) and r[2] is not None:
                     d = r[0]
+        elif 'west' in sn and 'center PTV-2' in sn:
+            typ = 'sect'
+            d = wb['west']['A1'].value
         elif 'Добыча' in sn and 'КРС' in sn:
             typ = 'f9'
             d = wb['Добыча']['E1'].value
@@ -150,6 +153,19 @@ if 'coast' in best:
         warns.append('прибрежка: ошибка сборки (прежние данные оставлены)')
         try:
             os.remove(cp + '.new')
+        except OSError:
+            pass
+
+if 'sect' in best:
+    sp = os.path.join(ROOT, 'data', 'sections.json')
+    ok = run([sys.executable, '-I', os.path.join(TOOLS, 'build_sections.py'), best['sect'][2], sp + '.new'])
+    if ok:
+        os.replace(sp + '.new', sp)
+        src['sect'] = {'name': best['sect'][3], 'date': str(best['sect'][0])}
+    else:
+        warns.append('сводка по участкам: ошибка сборки (прежние данные оставлены)')
+        try:
+            os.remove(sp + '.new')
         except OSError:
             pass
 
