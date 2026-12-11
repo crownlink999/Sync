@@ -921,7 +921,7 @@ function vPpd(){
   <div class="card"><h3>Давление на коллекторах, атм</h3><div class="tw"><table><thead><tr><th>Линия</th><th>Сейчас</th><th>Δ</th><th>Ср. мес.</th></tr></thead><tbody>${press.map(tr).join('')}</tbody></table></div></div>`;
 }
 
-function vWater(){
+function vWater0(){
   const M=curM(), i=S.day-1, kv=K('volga',S.day), ko=K('ozpv',S.day), balV=(D.volgaBal[M]||[]), balO=(D.ozpvBal[M]||[]);
   const tr=(r)=>{ const v=at(r.v,i),p=at(r.v,i-1); const avg=sum(r.v)/Math.max(1,r.v.length); return `<tr><td class="nm">${cleanL(r.l)}</td><td class="num"><b>${fmt(v,v<100&&v%1?1:0)}</b></td><td class="num ${v<p?'bad':v>p?'good':''}">${p!=null?sgn(v-p,v<100&&v%1?1:0):'—'}</td><td class="num">${fmt(avg,0)}</td></tr>`; };
   return `<div class="sec">Вода: Волжская и опреснённая · ${S.day} ${MG[M-1]}</div>
@@ -999,7 +999,7 @@ function showUnit(ix){ const u=D.units[ix], st=u.st||{}, nom=NOM[u.kind]; const 
   ${uNotes(u).length?`<div class="card"><h3>Примечания по дням</h3><div class="sub">из ячеек листа установки (как внесли операторы)</div>${uNotes(u).slice(-14).reverse().map(([d,t])=>`<div class="al i"><div class="ic" style="width:auto;min-width:46px;font-size:11px">${dfmt(d)}</div><div>${t.map(esc).join('<br>')}</div></div>`).join('')}</div>`:''}
   <div class="card"><h3>Выработка за 60 суток</h3>${chart({labels:ser.map(x=>x.d),series:[{n:'Выработка',c:C.violet,t:'bar',v:ser.map(x=>x.v),cf:(v)=>!v?C.bad:v<(st.ref||0)*.95?C.plan:C.violet},{n:'Типовая',c:C.plan,t:'line',dash:1,v:ser.map(()=>st.ref)}],h:200,zero:0,tl:k=>`${ser[k].d} ${MG[ser[k].mo-1]}`})}</div>
   ${(()=>{ const pg=[]; Object.keys(u.m).map(Number).sort((a,b)=>a-b).forEach(mo=>((u.m[mo]||{}).pg||[]).forEach((v,i)=>pg.push({mo,d:i+1,v}))); const q=pg.slice(-60); return q.filter(x=>x.v).length>5?`<div class="card"><h3>Давление газа перед котлом, кгс/см²</h3><div class="sub">просадка давления газа — частая причина недовыработки пара</div>${chart({labels:q.map(x=>x.d),series:[{n:'Р газа',c:C.teal,t:'line',v:q.map(x=>x.v||null),d:1}],h:150,tl:k=>`${q[k].d} ${MG[q[k].mo-1]}`})}</div>`:''; })()}
-  ${hasDry?`<div class="card"><h3>Сухость пара, %</h3>${chart({labels:ser.map(x=>x.d),series:[{n:'Сухость',c:C.blue,t:'line',v:dry}],h:150,tl:k=>`${ser[k].d} ${MG[ser[k].mo-1]}`,vf:v=>fmt(v,1)+'%'})}</div>`:''}`); }
+  ${hasDry?`<div class="card"><h3>Сухость пара, %</h3>${chart({labels:ser.map(x=>x.d),series:[{n:'Сухость',c:C.blue,t:'line',v:dry}],h:150,tl:k=>`${ser[k].d} ${MG[ser[k].mo-1]}`,vf:v=>fmt(v,1)+'%'})}</div>`:''}${gasUnitCard(u)}`); }
 
 /* ======================= ЕЩЁ ======================= */
 
@@ -1081,7 +1081,7 @@ const gArr=(k,m)=>(((D.gas||{})[m]||{})[k])||[];
 function gFlat(k,n){ const out=[]; Object.keys(D.gas||{}).map(Number).sort((a,b)=>a-b).forEach(m=>gArr(k,m).forEach((v,i)=>out.push({m,d:i+1,v}))); return n?out.slice(-n):out; }
 const gm=v=>v==null?'—':fmt(v/1e6,2);
 function medianOf(a){ const x=a.filter(v=>v!=null&&v>0).sort((p,q)=>p-q); return x.length?x[Math.floor(x.length/2)]:null; }
-function vGas(){ const G=D.gas; if(!G||!Object.keys(G).length) return '<div class="empty">Нет данных по газу (лист «Прием и расход газа»).</div>';
+function vGas0(){ const G=D.gas; if(!G||!Object.keys(G).length) return '<div class="empty">Нет данных по газу (лист «Прием и расход газа»).</div>';
   const M=curM(), tin=gFlat('in_total'), tout=gFlat('out_total'), n=tin.length, L=tin[n-1], P=tin[n-2];
   const idx=k=>{ const f=gFlat(k); return f; };
   const val=(k,j=0)=>{ const f=gFlat(k); const x=f[f.length-1-j]; return x?x.v:null; };
@@ -1590,6 +1590,103 @@ function secInjCard(){ loadSec(); if(!SE||SE.none||!SE.secs) return ''; const pe
   if(!rows.length) return ''; const asof=SE.asof;
   return `<div class="card"><h3>Закачка воды по участкам</h3><div class="sub">файл «Сводка по участкам» на ${fdate(asof)} · изменение за неделю. Нажмите участок — подробности.</div><div class="tw"><table><thead><tr><th>Участок</th><th>Вода, м³</th><th>Нагн. ВНС в работе</th></tr></thead><tbody>${rows.map(r=>`<tr class="clk" data-sec="${r.s.id}"><td class="nm">${r.s.name}</td><td class="num"><b>${fmt(r.q,0)}</b>${dTd(r.d,0)}</td><td class="num"><b>${r.vn!=null?fmt(r.vn,0):'—'}</b>${r.vn!=null?dTd(r.dv,0):''}</td></tr>`).join('')}</tbody></table></div></div>`; }
 
+/* ======================= ВОДА ЦТВС (файл «Отчёт по воде, ЦТВС») ======================= */
+let CT=null,CTP=null;
+function loadCT(){ if(CT||CTP) return; CTP=fetch('data/ctvs.json?'+Date.now()).then(r=>{ if(!r.ok) throw 0; return r.json(); }).then(j=>{ CT=j; adaptCT(); if(S.tab==='water') render(); }).catch(()=>{ CT={none:1}; }); }
+function adaptCT(){ const mk=(name)=>({name,unit:'м³',daily:{},dayPlan:{},monthPlan:{},noPlan:1}), A=mk('Водопотребление ЦТВС, всего'), B=mk('Подача воды ЦТВС');
+  const tr=a=>{ a=a.slice(); while(a.length&&a[a.length-1]==null) a.pop(); return a.map(v=>v==null?0:v); };
+  Object.keys(CT.months).forEach(m=>{ const mo=CT.months[m], t=mo.cons.find(c=>c.k==='tot'); if(t) A.daily[+m]=tr(t.v); if(mo.ctvs) B.daily[+m]=tr(mo.ctvs); });
+  D.series.ctvsA=A; D.series.ctvsB=B; }
+S.cm=S.cm||{};
+function vCtvs(){ loadCT(); if(!CT) return '<div class="card"><div class="sub">Загрузка отчёта по воде ЦТВС…</div></div>'; if(CT.none||!CT.months) return '';
+  const ms=Object.keys(CT.months).map(Number).sort((a,b)=>a-b), last=ms[ms.length-1], m=(S.cm.ct&&CT.months[S.cm.ct])?S.cm.ct:last, mo=CT.months[m];
+  const tot=mo.cons.find(c=>c.k==='tot'), n=(()=>{ let k=tot.v.length; while(k>0&&tot.v[k-1]==null) k--; return k; })();
+  const di=(m===curM()&&S.day<=n)?S.day-1:n-1, Y=CT.year;
+  const msel=`<div class="chips" data-ms="ct">${ms.map(j=>`<button class="cp ${j===m?'on':''}" data-m="${j}">${MS[j-1]}</button>`).join('')}</div>`;
+  const val=(c,k)=>c.v[k]==null?null:c.v[k], avg=c=>{ const x=c.v.slice(0,n).filter(v=>v!=null); return x.length?sum(x)/x.length:null; };
+  const grp=mo.cons.find(c=>/поселок/i.test(c.n)&&c.k==='sum'), prom=mo.cons.find(c=>/промысел/i.test(c.n)&&c.k==='sum'), kol=mo.cons.find(c=>/коллектор/i.test(c.n)&&c.k==='sum');
+  const tile=(nm,c)=>{ if(!c) return ''; const v=val(c,di), p=di>0?val(c,di-1):null, a=avg(c); return `<div class="kc"><div class="nm">${nm}</div><div class="big num">${fmt(v)}<small>м³</small></div><div class="pl">ср. за месяц ${fmt(a,0)} · с нач. мес. ${fmt(sum(c.v.slice(0,di+1).map(x=>x||0)))}</div>${p!=null?`<div style="margin-top:6px">${chip(v-p,sgn(v-p)+' к вчера',1)}</div>`:''}</div>`; };
+  const date=`${Y}-${String(m).padStart(2,'0')}-${String(di+1).padStart(2,'0')}`;
+  const rows=mo.cons.filter(c=>c.k!=='tot');
+  const rowTr=c=>{ const v=val(c,di), p=di>0?val(c,di-1):null, a=avg(c), isS=c.k==='sum', dev=a?(v-a)/a*100:null; return `<tr class="${isS?'tot':''}"><td class="nm" style="white-space:normal">${esc(c.n.replace(/:$/,''))}${!isS&&c.resp&&c.resp!=='-'?`<small class="mut" style="display:block;font-weight:500">${esc(c.resp)}</small>`:''}</td><td class="num"><b>${fmt(v)}</b>${p!=null?dTd(v-p,0,true):''}</td><td class="num">${fmt(a,0)}${dev!=null&&Math.abs(dev)>=15&&!isS?`<small class="${dev>0?'bad':'good'}" style="display:block">${sgn(dev,0)}%</small>`:''}</td><td class="num">${fmt(sum(c.v.slice(0,di+1).map(x=>x||0)))}</td></tr>`; };
+  // календарь 30 суток по потребителям (из месяцев подряд)
+  const flat=c=>{ const out=[]; ms.forEach(mm=>{ const cc=CT.months[mm].cons.find(x=>x.n===c.n); const nn=CT.months[mm].cons.find(x=>x.k==='tot').v; let k=nn.length; while(k>0&&nn[k-1]==null) k--; (cc?cc.v:[]).slice(0,k).forEach((v,d)=>out.push({mm,d:d+1,v})); }); return out; };
+  const crow=rows.filter(c=>!/ИТОГО/i.test(c.n)).map(c=>({c,f:flat(c).slice(-30)})), tf=flat(tot).slice(-30);
+  const hh=`<div class="hm hh"><span style="flex-basis:110px"></span><div class="cells">${tf.map(x=>`<i class="dh d2">${x.d}</i>`).join('')}</div><span></span></div>`;
+  const hcl=(v,ref)=>{ if(v==null) return 'h0'; if(!ref) return 'h3'; const r=v/ref; return r<=1.1&&r>=.9?'h3':r<=1.25&&r>=.75?'h2':'h1'; };
+  const cal=crow.map(({c,f})=>{ const ref=medianOf(f.map(x=>x.v)); return `<div class="hm" data-ref="${ref!=null?ref:''}"><span class="hl" style="flex-basis:110px;font-size:10.5px">${esc(c.n.replace(/\s*,.*$/,'').slice(0,22))}</span><div class="cells">${f.map(x=>`<i class="${hcl(x.v,ref)}" data-v="${x.v==null?'':x.v}" data-dt="${Y}-${String(x.mm).padStart(2,'0')}-${String(x.d).padStart(2,'0')}"></i>`).join('')}</div><span class="hp num" style="flex-basis:40px">${fmt(f.length?f[f.length-1].v:null,0)}</span></div>`; }).join('');
+  const lbl=Array.from({length:n},(_,k)=>k+1);
+  const ctvs=mo.ctvs?mo.ctvs.slice(0,n).map(v=>v==null?null:v):null;
+  const msumm=ms.map(mm=>{ const c=CT.months[mm], t=c.cons.find(x=>x.k==='tot'), g=x=>{ const r=c.cons.find(y=>x.test(y.n)&&y.k==='sum'); return r?sum(r.v.filter(v=>v!=null)):0; }; const nn=t.v.filter(v=>v!=null).length; return {mm,nn,all:sum(t.v.filter(v=>v!=null)),pos:g(/поселок/i),prom:g(/промысел/i),kol:g(/коллектор/i),ct:c.ctvs?sum(c.ctvs.filter(v=>v!=null)):null}; });
+  const meters=mo.meters||[];
+  return `<div class="sec">Водоснабжение ЦТВС · ${fullDate(date)} <span class="pill">отчёт по воде</span></div>
+  <div class="card" style="margin-top:8px">${msel}<div class="grid g4" style="margin-top:8px">${tile('Всего потребление',tot)}${tile('Посёлок',grp)}${tile('Промысел',prom)}${tile('Коллектор на ППГ',kol)}</div>
+   ${mo.ctvs&&mo.ctvs[di]!=null?`<div class="pl" style="margin-top:8px;font-size:13px">Подача ЦТВС за сутки: <b>${fmt(mo.ctvs[di])}</b> м³${mo.cum?` · нарастающим с начала месяца <b>${fmt(mo.cum[di])}</b> м³`:''}</div>`:''}</div>
+  <div class="card"><h3>Водопотребление: календарь года</h3><div class="sub">цвет — к медиане месяца; нажмите квадрат — цифры дня</div>${heatYear('ctvsA','ctva')}</div>
+  <div class="card"><h3>Потребители воды на ${di+1} ${MG[m-1]}</h3><div class="sub">м³ за сутки · изменение к вчера · среднее за месяц · с начала месяца. Рост закрашен красным.</div>
+   <div class="tw"><table><thead><tr><th>Потребитель</th><th>Сутки</th><th>Ср. мес.</th><th>С нач. мес.</th></tr></thead><tbody>${rows.map(rowTr).join('')}${rowTr(tot)}</tbody></table></div></div>
+  <div class="card"><h3>Потребители: последние 30 суток</h3><div class="lg"><span><i style="background:#8fd0b0"></i>±10% медианы</span><span><i style="background:#f2d27f"></i>±10–25%</span><span><i style="background:#f0a070"></i>&gt;±25%</span><span><i style="background:#e6eaec"></i>нет данных</span></div>
+   <div class="hmw" data-unit="м³/сут" data-ref="Медиана 30 сут" style="margin-top:8px">${hh}${cal}</div><div class="hinfo"><div class="hh0">Нажмите на квадрат — день недели, дата, значение и отклонение от медианы</div></div></div>
+  <div class="card"><h3>Потребление по дням, ${MS[m-1]}</h3>${chart({labels:lbl,series:[{n:'Всего потребление',c:C.blue,t:'bar',v:tot.v.slice(0,n).map(v=>v||0)}].concat(ctvs?[{n:'Подача ЦТВС',c:C.plan,t:'line',v:ctvs}]:[]),h:210,zero:0,tl:k=>`${k+1} ${MG[m-1]}`})}</div>
+  ${meters.length?`<div class="card"><h3>Счётчики: общежития и столовая</h3><div class="sub">расход за сутки, м³ · на ${di+1} ${MG[m-1]}</div><div class="tw"><table><thead><tr><th>Объект</th><th>Сутки</th><th>Ср. мес.</th><th>Показание</th></tr></thead><tbody>${meters.map(x=>{ const v=val(x,di), p=di>0?val(x,di-1):null, a=avg(x); return `<tr><td class="nm" style="white-space:normal">${esc(x.n.replace(/^ТОО\s*"Мобил-\s*С"\s*/,'Мобил-С · '))}</td><td class="num"><b>${fmt(v)}</b>${p!=null?dTd(v-p,0,true):''}</td><td class="num">${fmt(a,0)}</td><td class="num">${fmt(x.r[di])}</td></tr>`; }).join('')}</tbody></table></div>
+   ${chart({labels:lbl,series:meters.map((x,j)=>({n:x.n.replace(/^ТОО\s*"Мобил-\s*С"\s*/,'Мобил-С · '),c:[C.blue,C.fact,C.violet][j%3],t:'line',v:x.v.slice(0,n).map(v=>v||0)})),h:170,zero:0,tl:k=>`${k+1} ${MG[m-1]}`})}</div>`:''}
+  <div class="card"><h3>По месяцам, м³</h3><div class="tw"><table><thead><tr><th>Месяц</th><th>Всего</th><th>Посёлок</th><th>Промысел</th><th>Коллектор</th><th>Подача ЦТВС</th></tr></thead><tbody>${msumm.map(x=>`<tr><td class="nm">${MSF[x.mm-1]}</td><td class="num"><b>${fmt(x.all)}</b></td><td class="num">${fmt(x.pos)}</td><td class="num">${fmt(x.prom)}</td><td class="num">${fmt(x.kol)}</td><td class="num">${x.ct!=null?fmt(x.ct):'—'}</td></tr>`).join('')}</tbody></table></div><div class="note">Источник — файл «Отчёт по воде ЦТВС» (таблица потребителей, подача ЦТВС и счётчики общежитий). Таблица автоцистерн не используется.</div></div>`; }
+
+/* ======================= ГАЗ ПО КОТЛАМ (файл «Газ БӨЦ») ======================= */
+let GU=null,GUP=null; S.gm='g';
+function loadGU(){ if(GU||GUP) return; GUP=fetch('data/gasunits.json?'+Date.now()).then(r=>{ if(!r.ok) throw 0; return r.json(); }).then(j=>{ GU=j; if(S.tab==='gas'||S.tab==='steam') render(); }).catch(()=>{ GU={none:1}; }); }
+const guDate=i=>{ const d=new Date(GU.d0+'T00:00:00'); d.setDate(d.getDate()+i); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); };
+const guIdx=date=>Math.round((new Date(date+'T00:00:00')-new Date(GU.d0+'T00:00:00'))/864e5);
+function uSteamAt(id,date){ const u=(D.units||[]).find(x=>x.id===id); if(!u) return null; const [y,m,d]=date.split('-').map(Number), b=u.m[m]; return b&&b.s?b.s[d-1]:null; }
+const guSpec=(u,i)=>{ const g=u.v[i], s=uSteamAt(u.id,guDate(i)); return g&&s>20?g/s:null; };
+function vGasUnits(){ loadGU(); if(!GU) return ''; if(GU.none||!GU.units) return '';
+  const Y=D.meta.year||+D.meta.date.slice(0,4); let dsel=`${Y}-${String(curM()).padStart(2,'0')}-${String(S.day).padStart(2,'0')}`; if(dsel>GU.asof) dsel=GU.asof; const i=guIdx(dsel), N=GU.units[0].v.length;
+  const kinds=[['МПГУ-23т','МПГУ-23т (ППГ-3/4)',C.fact],['СПГУ-18тн','СПГУ-18тн',C.blue],['МПГУ-11тн','МПГУ-11тн',C.violet]];
+  const UIX=id=>D.units.findIndex(x=>x.id===id);
+  const rows=GU.units.map(u=>{ const g=u.v[i], st=uSteamAt(u.id,dsel), sp=g&&st>20?g/st:null; return {u,g,g1:i>0?u.v[i-1]:null,st,sp}; });
+  const med={}; kinds.forEach(([k])=>{ const a=rows.filter(r=>r.u.k===k&&r.sp).map(r=>r.sp).sort((x,y)=>x-y); med[k]=a.length?a[Math.floor(a.length/2)]:null; });
+  rows.forEach(r=>{ const m=med[r.u.k]; r.dev=r.sp&&m?(r.sp/m-1)*100:null; r.bad=(r.dev!=null&&r.dev>=10)||(r.g>5000&&(r.st==null||r.st<20)); r.why=r.dev!=null&&r.dev>=10?`на ${fmt(r.dev,0)}% выше типа`:(r.g>5000&&(r.st==null||r.st<20)?'газ идёт, пара нет':''); });
+  const totG=sum(rows.map(r=>r.g||0)), totG1=sum(rows.map(r=>r.g1||0)), totS=sum(rows.filter(r=>r.sp).map(r=>r.st)), totGs=sum(rows.filter(r=>r.sp).map(r=>r.g));
+  const kt=kinds.map(([k,t,c])=>{ const L=rows.filter(r=>r.u.k===k), gs=sum(L.map(r=>r.g||0)), L2=L.filter(r=>r.sp), sp=L2.length?sum(L2.map(r=>r.g))/sum(L2.map(r=>r.st)):null;
+    // тот же показатель 7 суток назад
+    let sp7=null; { const a=[],b=[]; for(let j=Math.max(0,i-7);j<i;j++){ GU.units.filter(u=>u.k===k).forEach(u=>{ const g=u.v[j], s=uSteamAt(u.id,guDate(j)); if(g&&s>20){ a.push(g); b.push(s); } }); } if(a.length) sp7=sum(a)/sum(b); }
+    return {k,t,c,n:L.length,gs,sp,sp7,bad:L.filter(r=>r.bad).length}; });
+  const tile=x=>`<div class="kc"><div class="nm">${x.t}</div><div class="big num">${fmt(x.gs/1000,0)}<small>тыс. м³</small></div><div class="pl">${x.n} котлов · на 1 т пара <b>${fmt(x.sp,1)}</b> м³</div>${x.sp&&x.sp7?`<div style="margin-top:6px">${chip(x.sp-x.sp7,sgn(x.sp-x.sp7,1)+' м³/т к неделе',1)}</div>`:''}${x.bad?`<div class="pl bad" style="margin-top:4px">отклонений: ${x.bad}</div>`:''}</div>`;
+  // график удельного расхода по типам, 60 суток
+  const from=Math.max(0,i-59), lb=[]; for(let j=from;j<=i;j++) lb.push(guDate(j));
+  const ser=kinds.map(([k,t,c])=>({n:t,c,t:'line',v:lb.map((d,q)=>{ const j=from+q; let a=0,b=0; GU.units.filter(u=>u.k===k).forEach(u=>{ const g=u.v[j], s=uSteamAt(u.id,d); if(g&&s>20){ a+=g; b+=s; } }); return b?a/b:null; })}));
+  // таблица по котлам
+  const tr=r=>`<tr class="clk ${r.bad?'hl':''}" data-u="${UIX(r.u.id)}"><td class="nm">№${r.u.n}${r.u.k==='МПГУ-23т'?'':''}${r.why?`<small class="bad" style="display:block;font-weight:600">${r.why}</small>`:''}</td><td class="num"><b>${fmt(r.g/1000,1)}</b>${r.g1!=null?dTd((r.g-r.g1)/1000,1,true):''}</td><td class="num">${r.st!=null?fmt(r.st,0):'—'}</td><td class="num ${r.dev!=null&&r.dev>=10?'bad':''}"><b>${r.sp?fmt(r.sp,1):'—'}</b>${r.dev!=null?`<small style="display:block" class="${r.dev>=10?'bad':'mut'}">${sgn(r.dev,0)}%</small>`:''}</td></tr>`;
+  const tbl=kinds.map(([k,t])=>`<tr class="gh"><td colspan="4"><b>${t}</b> · норма ${med[k]?fmt(med[k],1):'—'} м³/т</td></tr>`+rows.filter(r=>r.u.k===k).map(tr).join('')).join('');
+  // календарь 30 суток
+  const N30=Math.min(30,i+1), j0=i-N30+1, days=[]; for(let j=j0;j<=i;j++) days.push(guDate(j));
+  const mode=S.gm;
+  const head=`<div class="hm hh"><span style="flex-basis:70px"></span><div class="cells">${days.map(d=>`<i class="dh d2">${+d.slice(8)}</i>`).join('')}</div><span></span></div>`;
+  const cal=kinds.map(([k,t])=>`<div class="hk">${t}</div>`+GU.units.filter(u=>u.k===k).map(u=>{ const vals=days.map((d,q)=>mode==='g'?u.v[j0+q]:guSpec(u,j0+q)), ref=medianOf(vals);
+    const cl=v=>{ if(v==null||v===0) return 'h0'; if(!ref) return 'h3'; const r=v/ref; return mode==='g'?(r>=.9&&r<=1.1?'h3':r>=.75&&r<=1.25?'h2':'h1'):(r<=1.05?'h3':r<=1.15?'h2':'h1'); };
+    return `<div class="hm" data-u="${UIX(u.id)}" data-ref="${ref!=null?ref:''}"><span class="hl" style="flex-basis:70px">№${u.n}</span><div class="cells">${vals.map((v,q)=>`<i class="${cl(v)}" data-v="${v==null?'':v}" data-dt="${days[q]}"></i>`).join('')}</div><span class="hp num" style="flex-basis:44px">${vals[vals.length-1]!=null?fmt(mode==='g'?vals[vals.length-1]/1000:vals[vals.length-1],mode==='g'?0:1):'—'}</span></div>`; }).join('')).join('');
+  const chip2=(k,t)=>`<button class="cp ${S.gm===k?'on':''}" data-gmx="${k}">${t}</button>`;
+  const worst=rows.filter(r=>r.bad).sort((a,b)=>(b.dev||99)-(a.dev||99));
+  return `<div class="sec">Газ по котлам · ${fullDate(dsel)} <span class="pill">файл «Газ БӨЦ»</span></div>
+  <div class="card" style="margin-top:8px"><div class="grid g3">${kt.map(tile).join('')}<div class="kc"><div class="nm">Все котлы</div><div class="big num">${fmt(totG/1000,0)}<small>тыс. м³</small></div><div class="pl">на 1 т пара <b>${fmt(totS?totGs/totS:null,1)}</b> м³ · ${chip(totG-totG1,sgn((totG-totG1)/1000,0)+' тыс к вчера',1)}</div></div></div>
+   ${worst.length?worst.slice(0,6).map(r=>`<div class="al w"><div class="ic">▲</div><div><b>${r.u.id}</b>: ${fmt(r.g/1000,1)} тыс. м³ газа, пара ${r.st!=null?fmt(r.st,0):'—'} т${r.sp?` — <b>${fmt(r.sp,1)} м³/т</b>`:''} (${r.why}). Проверить горелку, КПД, сухость пара.</div></div>`).join(''):'<div class="al g"><div class="ic">✓</div><div>Удельный расход газа по всем котлам в норме типа.</div></div>'}</div>
+  <div class="card"><h3>Удельный расход газа на 1 т пара</h3><div class="sub">м³/т по типам котлов, 60 суток</div>${chart({labels:lb.map(d=>+d.slice(8)),series:ser,h:200,tl:k=>fdate(lb[k]),vf:v=>fmt(v,1)})}</div>
+  <div class="card"><h3>Котлы на ${+dsel.slice(8)} ${MG[+dsel.slice(5,7)-1]}</h3><div class="sub">газ, тыс. м³ (изменение к вчера) · пар, т · м³ на 1 т пара и отклонение от типа. Нажмите котёл — подробности.</div>
+   <div class="tw"><table><thead><tr><th>Котёл</th><th>Газ</th><th>Пар</th><th>м³/т</th></tr></thead><tbody>${tbl}</tbody></table></div><div class="note">Норма типа — медиана удельного расхода работающих котлов того же типа за выбранные сутки; красным выделены котлы на 10% выше или с расходом газа без пара.</div></div>
+  <div class="card"><h3>Календарь котлов: последние ${N30} суток</h3><div class="chips" style="margin:6px 0">${chip2('g','Расход газа')}${chip2('s','Газ на 1 т пара')}</div>
+   <div class="lg"><span><i style="background:#8fd0b0"></i>норма</span><span><i style="background:#f2d27f"></i>отклонение</span><span><i style="background:#f0a070"></i>сильное</span><span><i style="background:#e6eaec"></i>нет</span></div>
+   <div class="hmw" data-unit="${mode==='g'?'тыс. м³/сут':'м³/т'}" ${mode==='g'?'data-div="1000"':''} data-ref="Обычное (медиана)" style="margin-top:8px">${head}${cal}</div><div class="hinfo"><div class="hh0">Нажмите на квадрат — день недели, дата, значение и отклонение. Нажмите номер котла — подробности.</div></div></div>`; }
+function gasUnitCard(u){ loadGU(); if(!GU||GU.none) return ''; const gu=GU.units.find(x=>x.id===u.id); if(!gu) return ''; const N=60, i1=gu.v.length-1, f=Math.max(0,i1-N+1), lb=[], g=[], sp=[];
+  for(let j=f;j<=i1;j++){ lb.push(guDate(j)); g.push(gu.v[j]==null?null:gu.v[j]/1000); sp.push(guSpec(gu,j)); }
+  return `<div class="card"><h3>Газ на котёл, тыс. м³/сут</h3>${chart({labels:lb.map(d=>+d.slice(8)),series:[{n:'Газ',c:C.fact,t:'bar',v:g}],h:150,tl:k=>fdate(lb[k]),zero:0})}</div>
+  ${sp.some(Boolean)?`<div class="card"><h3>Газ на 1 т пара, м³/т</h3><div class="sub">рост — котёл тратит больше газа на тонну пара: горелка, КПД, сухость</div>${chart({labels:lb.map(d=>+d.slice(8)),series:[{n:'м³/т',c:C.violet,t:'line',v:sp}],h:150,tl:k=>fdate(lb[k]),vf:v=>fmt(v,1)})}</div>`:''}`; }
+document.addEventListener('click',e=>{ const a=e.target.closest('[data-gmx]'); if(a){ S.gm=a.dataset.gmx; const y=scrollY; render(); scrollTo(0,y); } });
+
+const segH=(id,cur,items)=>`<div class="seg" style="margin:0 0 10px">${items.map(([k,t])=>`<button data-${id}="${k}" class="${cur===k?'on':''}">${t}</button>`).join('')}</div>`;
+S.wt='w'; S.gt='b';
+document.addEventListener('click',e=>{ const a=e.target.closest('[data-wt]'); if(a){ S.wt=a.dataset.wt; render(true); return; } const b=e.target.closest('[data-gt]'); if(b){ S.gt=b.dataset.gt; render(true); } });
+function vWater(){ return segH('wt',S.wt,[['w','Волжская и опреснённая'],['ct','ЦТВС: водоснабжение']])+(S.wt==='ct'?vCtvs():vWater0()); }
+function vGas(){ return segH('gt',S.gt,[['b','Баланс газа'],['u','По котлам']])+(S.gt==='u'?vGasUnits():vGas0()); }
 /* ======================= запуск ======================= */
 async function boot(){
   try{ const r=await fetch('data.json?'+Date.now()); D=await r.json(); adaptUnits(); adaptGas(); adaptInj(); }catch(e){ document.body.innerHTML='<div class="empty">Не удалось загрузить data.json</div>'; return; }

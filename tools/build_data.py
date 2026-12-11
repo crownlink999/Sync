@@ -8,7 +8,7 @@
 9-сводка  — суточный рапорт на дату (Добыча, КРС, бурение, ...)
 план-год  — помесячный план добычи/сдачи (лист 'Добыча Сдача ')
 """
-import datetime
+import datetime, calendar
 import sys, os, json, re, datetime as dt
 import openpyxl
 
@@ -612,8 +612,8 @@ def main():
         ozpv['daily'][m] = trim(row_vals(sw, oz_rows[m] + 1, 2, 31))
     for mm, pv in PLAN['ozpv_month'].items():
         ozpv['monthPlan'][int(mm)] = pv
-    if ozpv['monthPlan'].get(month):
-        ozpv['dayPlan'][month] = round(ozpv['monthPlan'][month] / dim, 2)
+    for mm_, pv_ in ozpv['monthPlan'].items():
+        ozpv['dayPlan'][mm_] = round(pv_ / calendar.monthrange(d.year, mm_)[1], 2)
     series['ozpv'] = ozpv
     # Волжская вода – лист Волжская вода
     sv = wb8['Волжская вода']

@@ -72,6 +72,10 @@ for path, name in files:
             for r in ws.iter_rows(min_row=4, max_col=3, values_only=True):
                 if isinstance(r[0], dt.datetime) and r[2] is not None:
                     d = r[0]
+        elif 'Январь' in sn and 'Декабрь' in sn:
+            typ = 'ctvs'
+        elif len(sn) == 1 and str(wb[wb.sheetnames[0]]['B3'].value or '').startswith('МПГУ-23/'):
+            typ = 'gasu'
         elif 'west' in sn and 'center PTV-2' in sn:
             typ = 'sect'
             d = wb['west']['A1'].value
@@ -168,6 +172,20 @@ if 'sect' in best:
             os.remove(sp + '.new')
         except OSError:
             pass
+
+for typ_, tool_, out_ in (('gasu', 'build_gasunits.py', 'gasunits.json'), ('ctvs', 'build_ctvs.py', 'ctvs.json')):
+    if typ_ in best:
+        op = os.path.join(ROOT, 'data', out_)
+        ok = run([sys.executable, '-I', os.path.join(TOOLS, tool_), best[typ_][2], op + '.new'])
+        if ok:
+            os.replace(op + '.new', op)
+            src[typ_] = {'name': best[typ_][3], 'date': str(best[typ_][0])}
+        else:
+            warns.append('%s: ошибка сборки (прежние данные оставлены)' % out_)
+            try:
+                os.remove(op + '.new')
+            except OSError:
+                pass
 
 now = dt.datetime.now(TZ)
 json.dump({'built': now.strftime('%Y-%m-%d %H:%M'), 'inbox': os.environ.get('INBOX_SHA', ''), 'src': src, 'warn': warns}, open(vp, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
