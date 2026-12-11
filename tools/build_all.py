@@ -72,6 +72,8 @@ for path, name in files:
             for r in ws.iter_rows(min_row=4, max_col=3, values_only=True):
                 if isinstance(r[0], dt.datetime) and r[2] is not None:
                     d = r[0]
+        elif 'Свод' in sn and 'Приход газа' in sn and 'Расход газа' in sn:
+            typ = 'gasrep'
         elif 'Январь' in sn and 'Декабрь' in sn:
             typ = 'ctvs'
         elif len(sn) == 1 and str(wb[wb.sheetnames[0]]['B3'].value or '').startswith('МПГУ-23/'):
@@ -173,7 +175,7 @@ if 'sect' in best:
         except OSError:
             pass
 
-for typ_, tool_, out_ in (('gasu', 'build_gasunits.py', 'gasunits.json'), ('ctvs', 'build_ctvs.py', 'ctvs.json')):
+for typ_, tool_, out_ in (('gasu', 'build_gasunits.py', 'gasunits.json'), ('ctvs', 'build_ctvs.py', 'ctvs.json'), ('gasrep', 'build_gasrep.py', 'gasrep.json')):
     if typ_ in best:
         op = os.path.join(ROOT, 'data', out_)
         ok = run([sys.executable, '-I', os.path.join(TOOLS, tool_), best[typ_][2], op + '.new'])
