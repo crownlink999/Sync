@@ -175,7 +175,7 @@ if 'sect' in best:
         except OSError:
             pass
 
-for typ_, tool_, out_ in (('gasu', 'build_gasunits.py', 'gasunits.json'), ('ctvs', 'build_ctvs.py', 'ctvs.json'), ('gasrep', 'build_gasrep.py', 'gasrep.json')):
+for typ_, tool_, out_ in (('gasu', 'build_gasunits.py', 'gasunits.json'), ('ctvs', 'build_ctvs.py', 'ctvs.json')):
     if typ_ in best:
         op = os.path.join(ROOT, 'data', out_)
         ok = run([sys.executable, '-I', os.path.join(TOOLS, tool_), best[typ_][2], op + '.new'])

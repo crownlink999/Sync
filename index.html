@@ -1746,40 +1746,38 @@ function vGasSvod(){ const G=D.gas; if(!G||!Object.keys(G).length) return '<div 
   <div class="card"><h3>Куда расходуется газ</h3><div class="sub">Нажмите парогенераторы — разбор по каждому котлу</div>${USE.map(bar).join('')}${Math.abs(rest)>1000?`<div class="note">Не распределено по потребителям: ${gtk(rest)} тыс. м³ (прочие потребители и разница счётчиков).</div>`:''}
    <button class="cp on" data-gt="u" style="width:100%;padding:11px;margin-top:8px">Котлы: газ и расход на 1 т пара →</button></div>`; }
 
-/* ======================= ГАЗ: ежемесячный отчёт по счётчикам ======================= */
-let GR=null,GRP=null; S.gr=null;
-function loadGR(){ if(GR||GRP) return; GRP=fetch('data/gasrep.json?'+Date.now()).then(r=>{ if(!r.ok) throw 0; return r.json(); }).then(j=>{ GR=j; if(S.tab==='gas') render(); }).catch(()=>{ GR={none:1}; }); }
-function vGasRep(){ loadGR(); if(!GR) return '<div class="card"><div class="sub">Загрузка отчёта…</div></div>'; if(GR.none) return '<div class="empty">Ежемесячный отчёт по счётчикам газа ещё не загружен.</div>';
-  const SV=GR.svod, row=re=>SV.find(r=>re.test(r.c+'|'+r.n)), lastM=(()=>{ const t=SV.find(r=>/^1\.\|/.test(r.c+'|'+r.n)); let k=-1; (t?t.v:[]).forEach((v,i)=>{ if(v) k=i; }); return k; })();
-  const m=S.gr!=null&&S.gr<=lastM?S.gr:lastM, MN=['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
-  const v=(c)=>{ const r=SV.find(x=>x.c===c); return r?r.v[m]:null; }, v1=(c)=>{ const r=SV.find(x=>x.c===c); return r&&m>0?r.v[m-1]:null; };
-  const msel=`<div class="chips" data-gr>${MN.slice(0,lastM+1).map((t,j)=>`<button class="cp ${j===m?'on':''}" data-grm="${j}">${MS[j]}</button>`).join('')}</div>`;
-  const inT=v('1.'), outT=v('2.'), err=SV.find(r=>/Погрешность измерения/.test(r.n)), errP=SV.find(r=>/Процент погрешности/.test(r.n));
-  const USE=[['2.1','Подготовка нефти (печи)'],['2.3','Выработка пара (котлы)'],['2.4','Подогрев нефти'],['2.2','Котельные (отопление)'],['2.5','Подогрев газа (ребойлеры)']].map(([c,n])=>({c,n,v:v(c),p:v1(c)}));
-  const sub=c=>SV.filter(r=>r.c.startsWith(c+'.')&&r.c.split('.').length===3).map(r=>({n:r.n,v:r.v[m],p:m>0?r.v[m-1]:null}));
-  const pr=GR.prih; const agrs=pr.filter(r=>/^АГРС/.test(r.n)).map(r=>({n:r.n.replace(/\(.*$/,'').replace(/[;].*$/,'').trim()+' '+(r.n.match(/\(([^)]*)\)/)||['',''])[1].replace(/расход.*/,'').trim(),v:r.v[m],p:m>0?r.v[m-1]:null}));
-  const gzu=pr.filter(r=>/^Гзу/i.test(r.n)&&r.v[m]).map(r=>({n:r.n.replace(/^Гзу-?/i,'ГЗУ-'),v:r.v[m],p:m>0?r.v[m-1]:null}));
-  const dm=(a,b)=>a!=null&&b!=null&&b?sgn((a-b)/b*100,1)+'%':'';
-  const line=(n,vv,p,tot)=>`<tr><td class="nm" style="white-space:normal">${esc(n)}</td><td class="num"><b>${gtk(vv)}</b>${p!=null&&vv!=null&&p?`<small class="${dcl(vv-p,-3,true)}" style="display:block">${dm(vv,p)}</small>`:''}</td><td class="num mut">${tot?fmt(vv/tot*100,1)+'%':''}</td></tr>`;
-  // по оборудованию за месяц
-  const EQ=GR.eq.map(e=>({...e,tm:e.t[m],hm:e.h[m]})).filter(e=>e.tm);
-  const grpEq=(sec,gname)=>EQ.filter(e=>e.s===sec&&(gname==null||e.g===gname));
-  const kinds=[['МПГУ 23тн','ЦПП','МПГУ 23тн'],['МПГУ 11тн','ЦПП','МПГУ 11тн'],['СПГУ-18','ЦПП','СПГУ-18'],['Печи ЦППН','ЦППН',null],['Котельные ЦТВС','ЦТВС',null]];
-  const eqt=(label,L)=>{ if(!L.length) return ''; const tot=sum(L.map(e=>e.tm)), sorted=[...L].sort((a,b)=>b.tm-a.tm); const med=medianOf(L.filter(e=>e.hm>0&&e.tm>0).map(e=>e.tm/e.hm));
-    return `<details class="gz"><summary><b>${label}</b> · ${L.length} ед. · ${gtk(tot)} тыс. м³</summary><div class="tw"><table><thead><tr><th>Агрегат</th><th>Газ, тыс. м³</th><th>Часы</th><th>м³/ч</th></tr></thead><tbody>${sorted.map(e=>{ const r=e.hm>0?e.tm/e.hm:null, dv=r&&med?(r/med-1)*100:null; return `<tr class="${dv!=null&&dv>=15?'hl':''}"><td class="nm">${esc(e.n)}</td><td class="num"><b>${gtk(e.tm)}</b></td><td class="num">${fmt(e.hm,0)}</td><td class="num">${fmt(r,0)}${dv!=null&&Math.abs(dv)>=15?`<small class="${dv>0?'bad':'mut'}" style="display:block">${sgn(dv,0)}%</small>`:''}</td></tr>`; }).join('')}</tbody></table></div></details>`; };
-  // по месяцам
-  const rowsM=Array.from({length:lastM+1},(_,j)=>({j,i:SV.find(r=>r.c==='1.').v[j],o:SV.find(r=>r.c==='2.').v[j],boil:SV.find(r=>r.c==='2.3').v[j],ass:SV.find(r=>r.c==='1.1').v[j]}));
-  const MNf=MN;
-  return `<div class="sec">Газ: отчёт по счётчикам · ${MNf[m]} <span class="pill">ежемесячный отчёт</span></div>
-  <div class="card" style="margin-top:8px">${msel}<div class="grid g3" style="margin-top:10px">
-    <div class="kc"><div class="nm">Приход газа</div><div class="big num">${gtk(inT)}<small>тыс. м³</small></div><div class="krs"><div class="kr"><span>Природный</span><b class="num">${gtk(v('1.2'))}</b></div><div class="kr"><span>Попутный</span><b class="num">${gtk(v('1.1'))}</b></div></div></div>
-    <div class="kc"><div class="nm">Расход газа</div><div class="big num">${gtk(outT)}<small>тыс. м³</small></div><div class="krs"><div class="kr"><span>На пар</span><b class="num">${gtk(v('2.3'))}</b></div><div class="kr"><span>На печи и подогрев</span><b class="num">${gtk((v('2.1')||0)+(v('2.4')||0))}</b></div></div></div>
-    <div class="kc"><div class="nm">Погрешность счётчиков</div><div class="big num">${err?gtk(err.v[m]):'—'}<small>тыс. м³</small></div><div class="pl">${errP&&errP.v[m]!=null?fmt(errP.v[m]*100,1)+'% от прихода':''}${v('3.')?` · сторонним ${fmt(v('3.'))} м³`:''}</div></div></div></div>
-  <div class="card"><h3>Откуда пришёл газ, ${MNf[m].toLowerCase()}</h3><div class="tw"><table><thead><tr><th>Источник</th><th>Тыс. м³</th><th>Доля</th></tr></thead><tbody>${agrs.filter(x=>x.v!=null).map(x=>line('Природный · '+x.n,x.v,x.p,inT)).join('')}${gzu.map(x=>line('Попутный · '+x.n,x.v,x.p,inT)).join('')}</tbody></table></div></div>
-  <div class="card"><h3>Куда ушёл газ, ${MNf[m].toLowerCase()}</h3><div class="sub">доля от расхода и изменение к прошлому месяцу</div>${hbars(USE.filter(x=>x.v).map(x=>({t:x.n,s:fmt(x.v/outT*100,1)+'% расхода'+(x.p?' · '+dm(x.v,x.p):''),v:x.v/1000,vs:' тыс.',c:x.c==='2.3'?C.fact:C.blue})))}
-   <div class="tw" style="margin-top:8px"><table><tbody>${sub('2.3').map(x=>line(x.n,x.v,x.p,outT)).join('')}${sub('2.1').map(x=>line(x.n,x.v,x.p,outT)).join('')}${sub('2.4').map(x=>line(x.n,x.v,x.p,outT)).join('')}</tbody></table></div></div>
-  <div class="card"><h3>Расход по агрегатам</h3><div class="sub">газ за месяц, часы работы и расход в час. Красным — агрегаты, берущие газа на 15% и более выше типичного в группе.</div>${kinds.map(([l,s,g])=>eqt(l,grpEq(s,g))).join('')}</div>
-  <div class="card"><h3>По месяцам, тыс. м³</h3><div class="tw"><table><thead><tr><th>Месяц</th><th>Приход</th><th>Расход</th><th>На пар</th></tr></thead><tbody>${rowsM.slice().reverse().map(r=>`<tr><td class="nm">${MN[r.j]}</td><td class="num"><b>${gtk(r.i)}</b></td><td class="num">${gtk(r.o)}</td><td class="num">${gtk(r.boil)}</td></tr>`).join('')}</tbody></table></div><div class="note">Источник — ежемесячный отчёт «Газопотребление по счётчикам газа» (приложение 43).</div></div>`; }
+/* ======================= ГАЗ: отчёт за месяц (считается сам из ежедневных данных) ======================= */
+S.gr=null;
+function vGasRep(){ loadGU(); const G=D.gas||{}, MN=['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
+  const ms=Object.keys(G).map(Number).filter(m=>(G[m].in_total||[]).some(v=>v)).sort((a,b)=>a-b); if(!ms.length) return '<div class="empty">Нет данных по газу.</div>';
+  const m=(S.gr&&ms.includes(S.gr))?S.gr:ms[ms.length-1], nd=(G[m].in_total||[]).filter(v=>v!=null).length, Y=D.meta.year||+D.meta.date.slice(0,4);
+  const ms_=(k,mm)=>sum((G[mm]||{})[k]||[]), T=(k)=>ms_(k,m), P=(k)=>ms.includes(m-1)?ms_(k,m-1):null;
+  const pm=ms.includes(m-1)&&((G[m-1].in_total||[]).length>=28)&&nd>=28; // сравнивать только полные месяцы
+  const inT=T('in_total'), outT=T('out_total'), diff=inT-outT, dP=inT?diff/inT*100:null;
+  const SRC=[['Природный · АГРС-4 (ППГ, ДНС-1)','in_a4'],['Природный · АГРС-3 (ЦПС, ЦППН)','in_a3'],['Природный · АГРС-1 (ЦТВС)','in_a1'],['Попутный газ (ГКУ)','in_assoc']];
+  const USE=[['Выработка пара · МПГУ-23т (ППГ)','out_ppg',C.fact],['Выработка пара · СПГУ','out_spgu',C.fact],['Выработка пара · МПГУ-11','out_mpgu',C.fact],['Подготовка нефти, печи (ЦППН)','out_cppn',C.blue],['Подогрев нефти · ДНС-2','out_dns2',C.teal],['Подогрев нефти · ЦДН-3','out_cdn3',C.violet],['Котельная посёлка (ЦТВС)','out_ctvs',C.bad],['Подогрев нефти · ЦДН-1','out_cdn1',C.plan]];
+  const boil=T('out_ppg')+T('out_spgu')+T('out_mpgu'), heat=outT-boil;
+  const dm=(a,b)=>a!=null&&b?sgn((a-b)/b*100,1)+'%':'';
+  const line=(n,v,p,tot,inv)=>`<tr><td class="nm" style="white-space:normal">${esc(n)}</td><td class="num"><b>${gtk(v)}</b>${p!=null&&p&&pm?`<small class="${dcl(v-p,-3,inv)}" style="display:block">${dm(v,p)}</small>`:''}</td><td class="num mut">${tot?fmt(v/tot*100,1)+'%':''}</td></tr>`;
+  const msel=`<div class="chips">${ms.map(j=>`<button class="cp ${j===m?'on':''}" data-grm="${j}">${MS[j-1]}</button>`).join('')}</div>`;
+  // по котлам за месяц
+  let boilers='';
+  if(GU&&GU.units){ const kinds=[['МПГУ-23т','МПГУ-23т'],['МПГУ-11тн','МПГУ-11тн'],['СПГУ-18тн','СПГУ-18тн']];
+    const rows=GU.units.map(u=>{ let g=0,s=0,gs=0,days=0; for(let j=0;j<u.v.length;j++){ const dt=guDate(j); if(+dt.slice(5,7)!==m) continue; const v=u.v[j]; if(!v) continue; g+=v; days++; const st=uSteamAt(u.id,dt); if(st>20){ s+=st; gs+=v; } } return {u,g,s,days,sp:s?gs/s:null}; });
+    boilers=kinds.map(([k,t])=>{ const L=rows.filter(r=>r.u.k===k&&r.g>0).sort((a,b)=>b.g-a.g); if(!L.length) return ''; const md=medianOf(L.map(r=>r.sp)), tg=sum(L.map(r=>r.g)), ts=sum(L.map(r=>r.s)), tgs=sum(L.filter(r=>r.sp).map(r=>r.sp*r.s));
+      return `<details class="gz"><summary><b>${t}</b> · ${L.length} котлов · ${gtk(tg)} тыс. м³ · ${ts?fmt(tgs/ts,1):'—'} м³/т</summary><div class="tw"><table><thead><tr><th>Котёл</th><th>Газ, тыс.</th><th>Пар, т</th><th>м³/т</th></tr></thead><tbody>${L.map(r=>{ const dv=r.sp&&md?(r.sp/md-1)*100:null, bad=dv!=null&&dv>=10; return `<tr class="${bad?'hl':''}"><td class="nm">${esc(r.u.id)}</td><td class="num"><b>${gtk(r.g)}</b></td><td class="num">${fmt(r.s,0)}</td><td class="num">${r.sp?fmt(r.sp,1):'—'}${bad?`<small class="bad" style="display:block">${sgn(dv,0)}%</small>`:''}</td></tr>`; }).join('')}</tbody></table></div></details>`; }).join(''); }
+  const mrows=ms.map(j=>({j,i:ms_('in_total',j),o:ms_('out_total',j),b:ms_('out_ppg',j)+ms_('out_spgu',j)+ms_('out_mpgu',j),a:ms_('in_assoc',j),n:(G[j].in_total||[]).filter(v=>v!=null).length}));
+  return `<div class="sec">Газ: отчёт за месяц · ${MN[m-1]} ${Y}${nd<28?` <span class="pill">${nd} дн.</span>`:''}</div>
+  <div class="card" style="margin-top:8px"><div class="sub">Считается автоматически из ежедневных данных сводки № 8 и «Газ БӨЦ». Загружать месячный отчёт не нужно.</div>${msel}<div class="grid g3" style="margin-top:10px">
+    <div class="kc"><div class="nm">Приход газа</div><div class="big num">${gtk(inT)}<small>тыс. м³</small></div><div class="krs"><div class="kr"><span>Природный</span><b class="num">${gtk(inT-T('in_assoc'))}</b></div><div class="kr"><span>Попутный</span><b class="num">${gtk(T('in_assoc'))}</b></div></div></div>
+    <div class="kc"><div class="nm">Расход газа</div><div class="big num">${gtk(outT)}<small>тыс. м³</small></div><div class="krs"><div class="kr"><span>На пар</span><b class="num">${gtk(boil)}</b></div><div class="kr"><span>Печи и подогрев</span><b class="num">${gtk(heat)}</b></div></div></div>
+    <div class="kc"><div class="nm">Погрешность (приход − расход)</div><div class="big num ${Math.abs(dP)>2?'bad':''}">${sgn(diff/1000,0)}<small>тыс. м³</small></div><div class="pl">${fmt(Math.abs(dP),1)}% от прихода</div></div></div></div>
+  <div class="card"><h3>Откуда пришёл газ</h3><div class="tw"><table><thead><tr><th>Источник</th><th>Тыс. м³</th><th>Доля</th></tr></thead><tbody>${SRC.map(([n,k])=>line(n,T(k),P(k),inT)).join('')}<tr class="tot"><td class="nm">Всего приход</td><td class="num"><b>${gtk(inT)}</b></td><td></td></tr></tbody></table></div></div>
+  <div class="card"><h3>Куда ушёл газ</h3><div class="sub">доля от расхода; под цифрой — изменение к прошлому месяцу</div>${hbars(USE.map(([n,k,c])=>({t:n,s:fmt(T(k)/outT*100,1)+'% расхода',v:T(k)/1000,vs:' тыс.',c})))}
+   <div class="tw" style="margin-top:8px"><table><tbody>${USE.map(([n,k])=>line(n,T(k),P(k),outT,true)).join('')}<tr class="tot"><td class="nm">Всего расход</td><td class="num"><b>${gtk(outT)}</b></td><td></td></tr></tbody></table></div></div>
+  <div class="card"><h3>Котлы: газ и расход на 1 т пара</h3><div class="sub">за ${MN[m-1].toLowerCase()}; красным — котлы, берущие газа на 10% и более выше типичного для своего типа</div>${boilers||'<div class="sub">Загрузка…</div>'}</div>
+  <div class="card"><h3>По месяцам, тыс. м³</h3><div class="tw"><table><thead><tr><th>Месяц</th><th>Приход</th><th>Расход</th><th>На пар</th><th>Δ</th></tr></thead><tbody>${mrows.slice().reverse().map(r=>`<tr><td class="nm">${MN[r.j-1]}${r.n<28?` <span class="pill">${r.n} дн.</span>`:''}</td><td class="num"><b>${gtk(r.i)}</b></td><td class="num">${gtk(r.o)}</td><td class="num">${gtk(r.b)}</td><td class="num ${Math.abs(r.i-r.o)/r.i>0.03?'bad':''}">${sgn((r.i-r.o)/r.i*100,1)}%</td></tr>`).join('')}</tbody></table></div>
+   <div class="note">Расчёт, как в месячном отчёте: приход — АГРС и попутный газ; расход — по потребителям; погрешность = приход − расход. Разбивки «попутный / природный» по каждому котлу и печи здесь нет: для неё нужны показания отдельных счётчиков попутного газа.</div></div>`; }
 document.addEventListener('click',e=>{ const a=e.target.closest('[data-grm]'); if(a){ S.gr=+a.dataset.grm; const y=scrollY; render(); scrollTo(0,y); } });
 
 S.wt='s'; S.gt='s';
