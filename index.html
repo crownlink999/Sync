@@ -1837,7 +1837,7 @@ function vWater(){ return segH('wt',S.wt,[['s','Свод'],['w','Волжска�
 function vGas(){ return segH('gt',S.gt,[['s','Свод'],['b','Баланс газа'],['u','По котлам'],['r','Отчёт за месяц']])+(S.gt==='u'?vGasUnits():S.gt==='s'?vGasSvod():S.gt==='r'?vGasRep():vGas0()); }
 /* ======================= запуск ======================= */
 async function boot(){
-  try{ const r=await fetch('data.json?'+Date.now()); D=await r.json(); adaptUnits(); adaptGas(); adaptInj(); }catch(e){ document.body.innerHTML='<div class="empty">Не удалось загрузить data.json</div>'; return; }
+  try{ let r,err; for(let k=0;k<3;k++){ try{ r=await fetch('data.json?'+Date.now(),{cache:'no-store'}); if(!r.ok) throw new Error('HTTP '+r.status); D=await r.json(); err=null; break; }catch(e){ err=e; await new Promise(z=>setTimeout(z,900*(k+1))); } } if(err) throw err; adaptUnits(); adaptGas(); adaptInj(); }catch(e){ document.body.innerHTML='<div class="empty" style="padding:40px 20px;text-align:center"><div style="font-size:17px;font-weight:700;margin-bottom:8px">Не удалось загрузить данные</div><div style="margin-bottom:16px;opacity:.7">Проверьте интернет и повторите. ('+String(e&&e.message||e).slice(0,80)+')</div><button class="cp on" style="padding:12px 24px" onclick="location.reload()">Повторить</button></div>'; return; }
   const dd=D.meta.day; S.day=dd;
   $('#cvDate').textContent=`Сводка за ${dd} ${MG[D.meta.month-1]} ${D.meta.year}`;
   $('#cvK').innerHTML=['oil','sd','steam'].map(k=>{const x=K(k,dd); return `<div class="cv-k"><i>${x.name}</i><b class="num">${fmt(x.dayFact)}</b><small>${x.unit}</small></div>`}).join('');
