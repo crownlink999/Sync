@@ -615,12 +615,13 @@ function kcard(key){ const k=K(key,S.day), p=pct(k.mtdFact,k.mtdPlan), dp=k.dayP
 function alerts(){
   const A=[], d=S.day, M=curM(), i=d-1;
   const add=(lvl,t,s)=>A.push({lvl,t,s});
+  const dts=`${D.meta.year||+D.meta.date.slice(0,4)}-${String(M).padStart(2,'0')}-${String(d).padStart(2,'0')}`, rs=key=>{ const n=notesOf(key,dts); return n.length?` · <b>причина в рапорте:</b> ${n.map(esc).join('; ')}`:''; };
   KP.forEach(key=>{ const k=K(key,d), p=pct(k.mtdFact,k.mtdPlan)-100;
     if(key==='sd'&&d<=5&&p<=-2){ add('i',`<b>Сдача нефти</b>: за ${d} дн. месяца ${fmt(k.mtdFact)} т при плане ${fmt(k.mtdPlan)} т`,`сдача идёт неравномерно (откачки партиями), в начале месяца отклонение не показатель — смотрите накопление к концу недели`); return; }
-    if(p<=-5) add('b',`<b>${k.name}</b>: с начала месяца ${sgn(k.mtdDev)} ${k.unit} (${sgn(p,1)}%) к плану`,`факт ${fmt(k.mtdFact)} при плане ${fmt(k.mtdPlan)}`);
-    else if(p<=-2) add('w',`<b>${k.name}</b>: с начала месяца ${sgn(k.mtdDev)} ${k.unit} (${sgn(p,1)}%)`,`факт ${fmt(k.mtdFact)} при плане ${fmt(k.mtdPlan)}`);
+    if(p<=-5) add('b',`<b>${k.name}</b>: с начала месяца ${sgn(k.mtdDev)} ${k.unit} (${sgn(p,1)}%) к плану`,`факт ${fmt(k.mtdFact)} при плане ${fmt(k.mtdPlan)}`+rs(key));
+    else if(p<=-2) add('w',`<b>${k.name}</b>: с начала месяца ${sgn(k.mtdDev)} ${k.unit} (${sgn(p,1)}%)`,`факт ${fmt(k.mtdFact)} при плане ${fmt(k.mtdPlan)}`+rs(key));
     const dp=k.dayPlan?pct(k.dayFact,k.dayPlan)-100:0;
-    if(dp<=-5&&p>-5) add('w',`<b>${k.name}</b> за сутки ${sgn(dp,1)}% к плану`,`${fmt(k.dayFact)} при плане ${fmt(k.dayPlan)} ${k.unit}`);
+    if(dp<=-5&&p>-5) add('w',`<b>${k.name}</b> за сутки ${sgn(dp,1)}% к плану`,`${fmt(k.dayFact)} при плане ${fmt(k.dayPlan)} ${k.unit}`+rs(key));
   });
   const sdk=K('sd',d); if(sdk.dayPlan&&sdk.dayFact/sdk.dayPlan>1.25) add('i',`<b>Сдача нефти</b> за сутки ${fmt(sdk.dayFact)} т — на ${fmt(sdk.dayFact-sdk.dayPlan)} т выше плана`,D.today.park.note?`в рапорте: откачка РВС ${D.today.park.rvs||''}, ${D.today.park.note}. Остаток в парке ${fmt(D.today.park.left)} т`:'');
   const pw=D.today.water.podtov; if(pw.mtdPlan&&d===D.meta.day){ const p=pct(pw.mtdFact,pw.mtdPlan)-100; if(p<=-5) add('b',`<b>Закачка подтоварной воды</b>: ${sgn(pw.mtdFact-pw.mtdPlan)} м³ с начала месяца (${sgn(p,1)}%)`,`за сутки ${fmt(pw.dayFact)} при плане ${fmt(pw.dayPlan)} м³`); }
@@ -790,7 +791,17 @@ function showCoastWell(id){ const w=CO.hmap[id]; if(!w) return; const sc=cwStat(
    <div class="tw"><table><tbody>${row('Горизонт',w.h)}${row('Назначение',w.p)}${row('Насос',w.pump)}${row('Обороты',w.rpm!=null?w.rpm+' об/мин':'')}${row('Над насосом',w.ab!=null?fmt(w.ab,0)+' м':'')}${row('Рбуф / Рзатр',(w.pb!=null||w.pz!=null)?fmt(w.pb,1)+' / '+fmt(w.pz,1)+' атм':'')}${row('Туст',w.tu!=null?w.tu+' °C':'')}${row('Мех. примеси',w.sand!=null?w.sand+'':'')}${row('Интервал перфорации',w.perf)}${row('Эф. мощность пласта',w.eff)}${row('Планшайба / пакер',w.pk)}${row('ГИС ПП',w.gis)}${row('Глубинные пробы',w.dp)}${row('Газовый фактор',w.gf)}${row('Плотность, вязкость',w.pv)}${row('Накопленная добыча',fmt(w.cn,0)+' т нефти · '+fmt(w.cq,0)+' м³ жидкости')}</tbody></table></div>
    ${evs.length?`<div class="sub" style="margin-top:10px"><b>События</b> (примечание в своде)</div>${evs.map(e=>`<div class="al i"><div class="ic" style="width:auto;min-width:50px;font-size:11px">${e[0]?e[0].slice(8,10)+'.'+e[0].slice(5,7):'—'}</div><div>${esc(e[1])}</div></div>`).join('')}`:''}
    ${notes.length?`<div class="sub" style="margin-top:10px"><b>Примечания по дням</b></div>${notes.map(r=>`<div class="al i"><div class="ic" style="width:auto;min-width:50px;font-size:11px">${r[0].slice(8,10)}.${r[0].slice(5,7)}</div><div>${esc(r[I('note')])}</div></div>`).join('')}`:''}${cmp}`); }
-function vOilField(){
+/* ---- причины падения добычи из суточного рапорта (файл № 9) ---- */
+function oilReasonsCard(){ const R=D.reasons||{}, ds=Object.keys(R).sort().reverse(); const s=D.series.oil, Y=D.meta.year||+D.meta.date.slice(0,4);
+  const row=dt=>{ const m=+dt.slice(5,7), i=+dt.slice(8,10)-1, a=arr('oil',m), f=a[i], p=(s.dayPlan||{})[m], dev=(f!=null&&p)?f-p:null, tx=(R[dt]||{}).oil; return {dt,f,p,dev,tx}; };
+  const L=ds.slice(0,14).map(row); const od=D.today&&D.today.oilDay;
+  if(!L.length) return `<div class="card"><h3>Почему изменилась добыча</h3><div class="sub">Причина берётся из суточного рапорта (файл № 9, строка «Добыча нефти: пояснение причин снижения»). Копится с момента подключения — данные появятся после ближайшей загрузки рапорта.${od?` Сейчас: факт ${fmt(od.fact)} т при плане ${fmt(od.plan)} т (${sgn(od.fact-od.plan)}).`:''}</div></div>`;
+  const first=L[0], low=L.filter(r=>r.dev!=null&&r.dev<0);
+  return `<div class="card"><h3>Почему изменилась добыча</h3><div class="sub">Причины из суточного рапорта (файл № 9). Последние ${L.length} дн.; красным — суточная добыча ниже плана</div>
+   <div style="margin-top:8px">${L.map(r=>`<div class="al ${r.dev!=null&&r.dev<0?(r.tx?'w':'b'):'i'}"><div class="ic" style="width:auto;min-width:46px;font-size:11px">${r.dt.slice(8,10)}.${r.dt.slice(5,7)}</div><div><b>${r.f!=null?fmt(r.f):'—'} т</b>${r.p?` <span class="${r.dev<0?'bad':'good'}">${sgn(r.dev)} к плану ${fmt(r.p)}</span>`:''}<div class="s">${r.tx?esc(r.tx):(r.dev!=null&&r.dev<0?'причина в рапорте не указана':'без пояснения (план выполнен)')}</div></div></div>`).join('')}</div>
+   <div class="note">Нажмите квадрат дня в календаре добычи ниже — причина показывается и там. Если строка пустая, значит в рапорте за этот день причина не заполнена.</div></div>`; }
+function vOilField(){ return oilReasonsCard()+vOilField0(); }
+function vOilField0(){
   const M=curM(), m=S.cm?.oil??M, key=S.ok||'oil', s=D.series[key]; const a=arr(key,m); const dp=s.dayPlan[m];
   const labels=a.map((_,i)=>i+1);
   const fundM=m; const idl=fp('idle',fundM), idq=fp('idleOil',fundM);

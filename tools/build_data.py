@@ -990,6 +990,36 @@ def main():
     else:
         json.dump({'date': d9key, 'today': today}, open(last_p, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
     D['today'] = today
+    # причины отклонений из рапорта (лист «Добыча», строки 30-33, текст в F:S) — копим по датам
+    rs_p = os.path.join(os.path.dirname(PLAN_FILE), 'reasons.json')
+    try:
+        RS = json.load(open(rs_p, encoding='utf-8'))
+    except Exception:
+        RS = {}
+    if dkey:
+        ent = {}
+        for k_, r_ in (('oil', 30), ('gas', 31), ('inj', 32), ('drill', 33)):
+            parts = []
+            v_ = r9.cell(r_, 6).value
+            if v_ not in (None, ''):
+                parts.append(re.sub(r'\s+', ' ', str(v_)).strip())
+            for c_ in r9[r_][:19]:
+                if c_.comment and c_.comment.text.strip():
+                    parts.append(ru_note(c_.comment.text))
+            ent[k_] = ' | '.join(x for x in parts if x and x not in ('0', '0.0'))
+        if any(ent.values()) or dkey not in RS:
+            RS[dkey] = ent
+        json.dump(RS, open(rs_p, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'), sort_keys=True)
+    D['reasons'] = RS
+    for dt_, e_ in RS.items():
+        if e_.get('oil'):
+            D['notes'].setdefault('oil', {})[dt_] = [e_['oil']]
+        if e_.get('inj'):
+            D['notes'].setdefault('steam', {})[dt_] = [e_['inj']]
+        if e_.get('gas'):
+            L_ = D['notes']['gas'].setdefault(dt_, [])
+            if ('Рапорт: ' + e_['gas']) not in L_:
+                L_.append('Рапорт: ' + e_['gas'])
     try:
         e1 = r9['E1'].value
         D['meta']['d9'] = d9key
