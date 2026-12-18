@@ -1011,6 +1011,41 @@ def main():
             RS[dkey] = ent
         json.dump(RS, open(rs_p, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'), sort_keys=True)
     D['reasons'] = RS
+    # пуск и остановка скважин по дням (лист «пуск и остановка скв.»): история с 1 января
+    try:
+        ws_ps = wb9['пуск и остановка скв.']
+        ss_p = os.path.join(os.path.dirname(PLAN_FILE), 'startstop.json')
+        try:
+            SS = json.load(open(ss_p, encoding='utf-8'))
+        except Exception:
+            SS = {}
+        _n9 = lambda v: float(v) if isinstance(v, (int, float)) else 0.0
+        cur = None
+        for row in ws_ps.iter_rows(min_row=6, max_col=17):
+            a_, b_ = row[0].value, row[1].value
+            if hasattr(a_, 'strftime'):
+                cur = {'dt': a_.strftime('%Y-%m-%d'), 'c': [], 't': ''}
+            if cur is None:
+                continue
+            tx_ = row[13].value
+            if isinstance(tx_, str) and tx_.strip():
+                cur['t'] = re.sub(r'\s+', ' ', tx_).strip()
+            if b_ == 'ВСЕГО':
+                cur['tot'] = [_n9(row[2].value), _n9(row[6].value), _n9(row[8].value), _n9(row[12].value)]
+                dt_ = cur['dt']
+                if dt_ <= dkey and (cur['tot'][0] or cur['tot'][2] or cur['t']):
+                    SS[dt_] = {'p': [int(cur['tot'][0]), round(cur['tot'][1], 1)], 's': [int(cur['tot'][2]), round(cur['tot'][3], 1)],
+                               'c': [[int(x[0]), round(x[1], 1), int(x[2]), round(x[3], 1)] for x in cur['c']], 't': cur['t']}
+                cur = None
+            elif isinstance(b_, str) and b_.startswith('ЦЕХ'):
+                cur['c'].append([_n9(row[2].value), _n9(row[6].value), _n9(row[8].value), _n9(row[12].value)])
+        json.dump(SS, open(ss_p, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'), sort_keys=True)
+        D['startStop'] = SS
+        for dt_, e_ in SS.items():
+            if e_.get('t'):
+                D['notes'].setdefault('oil', {}).setdefault(dt_, []).append('Пуск/остановка скважин: ' + e_['t'])
+    except KeyError:
+        D['startStop'] = {}
     for dt_, e_ in RS.items():
         if e_.get('oil'):
             D['notes'].setdefault('oil', {})[dt_] = [e_['oil']]
