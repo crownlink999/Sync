@@ -1,6 +1,6 @@
 {
- "built": "2026-12-18 14:18",
- "inbox": "72c0c690b17dcd485d440150e08fbbef9debe4d1",
+ "built": "2026-12-18 16:39",
+ "inbox": "2a62178e49b5672d4a821ca029ca1c685aa9ff54",
  "src": {
   "f8": {
    "name": "8 - Негізгі көрсеткіштер ҚБМ 2026 ж..xlsx",
@@ -11,8 +11,8 @@
    "date": "2026-12-17"
   },
   "ws": {
-   "name": "Well Status 16.12.26.xlsx",
-   "date": "2026-12-16"
+   "name": "Well Status 17.12.26.xlsx",
+   "date": "2026-12-17"
   },
   "sect": {
    "name": "Сводка по участкам.xlsx",
@@ -27,5 +27,7 @@
    "date": "0001-01-01"
   }
  },
- "warn": []
+ "warn": [
+  "не удалось прочитать Сводка по участкам.xlsx: Bad CRC-32 for file 'xl/workbook.xml'"
+ ]
 }
