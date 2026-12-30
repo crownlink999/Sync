@@ -258,6 +258,7 @@ for r in ws.iter_rows(min_row=5, max_col=95, values_only=True):
 # ---- суточная история (Сводная таблица) ----
 OBJ = [('Общий', 1), ('12 ввг', 6), ('12А ввг', 10), ('33 птв', 14), ('34 птв', 18), ('16 птв', 22), ('27 птв', 26),
        ('30 птв', 30), ('30А птв', 34), ('31 птв', 38), ('32 птв', 42)]
+SHOP = [('ЦДН-1', 84), ('ЦДН-2', 87), ('ЦДН-3', 90)]
 DEV0 = 68   # колонки 69..78 (0-based 68..77): откл. Qн от техрежима по 10 объектам
 wsv = wb['Сводная таблица']
 hdr = list(wsv.iter_rows(min_row=1, max_row=1, max_col=127, values_only=True))[0]
@@ -281,7 +282,9 @@ sel = list(zip(dates, rows))[-LAST:]
 daily = {'d': [d.isoformat() for d, _ in sel],
          'fact': [rnd(r[5], 1) for _, r in sel],             # «Добыча факт» (т/сут по сводке)
          'obj': {nm: [cells(r, c) for _, r in sel] for nm, c in OBJ},
-         'dev': {OBJ[i + 1][0]: [rnd(r[DEV0 + i], 1) for _, r in sel] for i in range(10)}}
+         'dev': {OBJ[i + 1][0]: [rnd(r[DEV0 + i], 1) for _, r in sel] for i in range(10)},
+         # по цехам: столбцы CG–CO листа «Сводная таблица» (Qж замер, Qн, % обводнённости) — ЦДН-1 CG..CI, ЦДН-2 CJ..CL, ЦДН-3 CM..CO
+         'shop': {nm: [[rnd(r[c], 1), rnd(r[c + 1], 1), rnd(r[c + 2], 1)] for _, r in sel] for nm, c in SHOP}}
 # помесячные средние за всю историю (Общий)
 mon = collections.OrderedDict()
 for d, r in zip(dates, rows):

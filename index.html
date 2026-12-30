@@ -1445,13 +1445,12 @@ function vWells0(){
    kr('Обводнённость',fmt(wcA,1),'%',[['По режиму',fmt(wcP,1)+' %'],['Отклонение',(wcA!=null&&wcP!=null?sgn(wcA-wcP,1):'—')+' п.п.',wcA>wcP?'bad':'good']],'','работающие скважины')+`</div>`;
   h+=`<div class="note">Фонд и жидкость — по сводке № 8; нефть и обводнённость — по замерам Well Status (методика отличается от «Добычи факт»). «По режиму» — расчётный дебит по технологическому режиму скважин.</div>`;
   // поиск и список скважин (сразу под плитками)
-  h+=vSecDyn();
   const cats=Object.keys(CATN).map(k=>{const L=W.filter(w=>w.c===k);return {k,n:L.length,q:wSum(L,'n')}}).filter(x=>x.n);
   const areas=[...new Set(W.map(w=>w.a))].filter(Boolean);
   h+=`<div class="card"><h3>Все скважины</h3><input id="wQ" type="search" placeholder="Номер скважины, ГЗУ, статус…" value="${esc(S.w.q)}" style="width:100%;margin-top:10px;padding:11px 14px;border:1px solid var(--line);border-radius:12px;font:inherit;background:var(--s1)">
    <div class="chips" id="wCat"><button class="cp ${S.w.cat==='all'?'on':''}" data-c="all">Все</button>${cats.map(x=>`<button class="cp ${S.w.cat===x.k?'on':''}" data-c="${x.k}">${CATN[x.k].split(' ')[0]} ${x.n}</button>`).join('')}</div>
    <div class="chips" id="wAr" style="margin-top:-4px"><button class="cp ${S.w.area==='all'?'on':''}" data-a="all">Все зоны</button>${areas.map(a=>`<button class="cp ${S.w.area===a?'on':''}" data-a="${esc(a)}">${areaN(a)}</button>`).join('')}</div><div id="wL">${wListHtml()}</div></div>`;
-  h+=vSections()+wFocus();
+  h+=wFocus();
   // фонд
   h+=`<div class="card"><h3>Фонд по состоянию</h3><div class="sub">Нажмите строку — откроется список скважин</div>`+cats.map(x=>`<div data-cat="${x.k}" style="cursor:pointer">`+hbars([{t:CATN[x.k],s:`Qн ${fmt(x.q)} т/сут`,v:x.n,vs:'',c:CATC[x.k],hot:x.k==='idle'}])+'</div>').join('')+`</div>`;
   // зоны
@@ -1615,7 +1614,7 @@ document.addEventListener('click',e=>{ const hs=e.target.closest('[data-hs]'); i
   const t1=e.target.closest('[data-svt]'); if(t1){ S.svt=t1.dataset.svt; svKeep(); return; }
   const t2=e.target.closest('[data-svdm]'); if(t2){ S.svdm=+t2.dataset.svdm; svKeep(); } });
 
-function vWells(){ return segH('wq',S.ws,[['s','Свод'],['w','Скважины']])+(S.ws==='s'?vWellsSvod():vWells0()); }
+function vWells(){ const t=S.ws==='u'?vWellsSec():S.ws==='c'?vShops():S.ws==='w'?vWells0():vWellsSvod(); return segH('wq',S.ws,[['s','Свод'],['u','Сводка по участкам'],['c','По цехам'],['w','Скважины']])+t; }
 function quickWell(id){ const w=WS&&WS.wells.find(x=>x.id===id); if(!w) return; const a=w.an||{}, ad=wAdvice(w);
   const kv=(t,b)=>`<div class="kc" style="padding:10px 12px"><div class="nm">${t}</div><div class="big num" style="font-size:19px">${b}</div></div>`;
   const cz=(a.cz||[]).map(k=>CZ[k]?CZ[k][0]:k).join(', ');
@@ -1907,6 +1906,36 @@ function dyObjCfg(s){ const id='obj_'+s.id, RN=['','I','II','III','IV'];
   DYN[id]={dates:s.d,ind:IND,rows:k=>{ const [u,d]=U[k], dir=k==='w'?-1:1;
     const rs=[1,2,3,4].filter(o=>s.v['o'+o+k]&&s.v['o'+o+k].some(v=>v)).map(o=>({name:RN[o]+' объект',unit:u,d,dir,get:date=>sGd(s,'o'+o+k,date)}));
     rs.push({name:'Всего по участку',unit:u,d,dir,tot:1,get:date=>{ const i=secIx(s)[date]; if(i==null) return null; return k==='w'?sWc(s,i):sG(s,k==='k'?'wk':k,i); }}); return rs; }}; return id; }
+
+/* ======================= СКВАЖИНЫ → СВОДКА ПО УЧАСТКАМ / ПО ЦЕХАМ ======================= */
+function vWellsSec(){ const a=vSecDyn(), b=vSections(); return (a||b)?a+b:'<div class="card"><div class="sub">Нет данных «Сводки по участкам».</div></div>'; }
+const SHOPS=['ЦДН-1','ЦДН-2','ЦДН-3'];
+const shNR=(s,date)=>{ const a=(((D.liq||{})[+date.slice(5,7)]||{})[s]||{}).noreg, v=a&&a[+date.slice(8)-1]; return v>0?v:null; };
+let SHX=null;
+const shWS=(s,j,date)=>{ if(!WS||!WS.daily||!WS.daily.shop||!WS.daily.shop[s]) return null; if(!SHX||SHX.src!==WS.daily){ SHX={src:WS.daily,ix:{}}; WS.daily.d.forEach((d,i)=>SHX.ix[d]=i); } const i=SHX.ix[date], r=i!=null?WS.daily.shop[s][i]:null, v=r?r[j]:null; return v>0?v:null; };
+const shVal=(s,k,date)=>k==='nr'?shNR(s,date):shWS(s,k==='qz'?0:k==='qn'?1:2,date);
+function shTot(k,date){ if(k==='w'){ let a=0,b=0; for(const s of SHOPS){ const q=shVal(s,'qz',date), w=shVal(s,'w',date); if(q&&w!=null){ a+=q*w; b+=q; } } return b?a/b:null; }
+  let t=0,c=0; for(const s of SHOPS){ const v=shVal(s,k,date); if(v!=null){ t+=v; c++; } } return c===SHOPS.length?t:null; }
+function dyShopCfg(){ const Y=D.meta.year, pd=n=>String(n).padStart(2,'0'), dates=[];
+  for(let m=1;m<=D.meta.month;m++){ const n=m===D.meta.month?D.meta.day:new Date(Y,m,0).getDate(); for(let d=1;d<=n;d++) dates.push(`${Y}-${pd(m)}-${pd(d)}`); }
+  const has=!!(WS&&WS.daily&&WS.daily.shop);
+  const IND=[{k:'nr',t:'Qж без регенерации'}].concat(has?[{k:'qz',t:'Qж по замеру'},{k:'qn',t:'Qн по замеру'},{k:'w',t:'Обводнённость'}]:[]);
+  const U={nr:['м³/сут',0],qz:['м³/сут',0],qn:['т/сут',1],w:['%',1]};
+  DYN.shops={dates,ind:IND,rows:k=>{ const [u,d]=U[k], dir=k==='w'?-1:1;
+    const rs=SHOPS.map(s=>({name:s,unit:u,d,dir,get:date=>shVal(s,k,date)})); rs.push({name:'Всего по КБМ',unit:u,d,dir,tot:1,get:date=>shTot(k,date)}); return rs; }}; }
+function vShops(){ if(!WS){ if(!WSLOAD) loadWS(); return '<div class="card"><div class="sub">Загрузка данных по цехам…</div></div>'; }
+  dyShopCfg(); const dates=DYN.shops.dates, L=dates[dates.length-1], P=dates[dates.length-2], has=!!(WS.daily&&WS.daily.shop);
+  const dlt=(a,b)=>a!=null&&b!=null?a-b:null, cs=(d,dg,inv,u)=>d==null?'':chip(d,sgn(d,dg)+(u||''),inv);
+  const tile=s=>{ const g=(k,d)=>shVal(s,k,d), nr=g('nr',L), qz=g('qz',L), qn=g('qn',L), w=g('w',L), dn=dlt(nr,g('nr',P)), dq=dlt(qz,g('qz',P)), dh=dlt(qn,g('qn',P)), dw=dlt(w,g('w',P));
+    const kr=(l,v,c)=>`<div class="kr"><span>${l}</span><b class="num ${c||''}">${v}</b></div>`;
+    return `<div class="kc"><div class="nm"><span>${s}</span></div><div class="big num">${fmt(nr,0)}<small>м³/сут</small></div><div class="pl">Qж без регенерации ${cs(dn,0,false,' к вчера')}</div>
+     <div class="krs">${has?kr('Qж по замеру',fmt(qz,0)+(dq!=null?' <small>'+sgn(dq,0)+'</small>':''))+kr('Qн по замеру',fmt(qn,1)+' т'+(dh!=null?' <small>'+sgn(dh,1)+'</small>':''))+kr('Обводнённость',fmt(w,1)+' %'+(dw!=null?' <small>'+sgn(dw,1)+' п.п.</small>':''),dw>0.05?'bad':''):''}</div></div>`; };
+  const ch=SHOPS.map(s=>({s,d:dlt(shVal(s,'nr',L),shVal(s,'nr',P))})).filter(x=>x.d!=null).sort((a,b)=>a.d-b.d), fd=x=>x.d.toFixed?sgn(x.d,0):'';
+  const who=ch.length?(ch[0].d<0?`Больше всего просела жидкость в <b>${ch[0].s}</b> (${sgn(ch[0].d,0)} м³/сут к вчера)`+(ch.length>1&&ch[1].d<0?`, затем ${ch[1].s} (${sgn(ch[1].d,0)})`:'')+'.':'По жидкости без регенерации падения к вчера нет ни в одном цехе.'):'';
+  return `<div class="sec">По цехам <span class="pill">на ${fdate(L)}</span></div>
+   <div class="grid g3" style="margin-top:8px">${SHOPS.map(tile).join('')}</div>
+   ${who?`<div class="note">${who} Жидкость без регенерации — сводка № 8, лист «Qж.»; замер, нефть и обводнённость — Well Status, «Сводная таблица», столбцы CG–CO.</div>`:''}
+   <div class="card"><h3>Динамика по цехам · по месяцам</h3><div class="sub">Показатель выбирается кнопками; отклонение — к выбранному месяцу. Первым стоит Qж без регенерации (сводка № 8), дальше замеры скважин из Well Status.${has?'':' Данные замеров по цехам появятся после ближайшей загрузки Well Status.'}</div>${dyHtml('shops')}</div>`; }
 function vSecDyn(){ loadSec(); if(!SE||SE.none||!SE.secs) return ''; return `<div class="card"><h3>Динамика по участкам · по месяцам</h3><div class="sub">Показатель выбирается кнопками; отклонение — к выбранному месяцу. Нажмите строку участка — откроется карточка участка: объекты по месяцам, закачка, график и скважины с падением. Источник — файл «Сводка по участкам», обновляется с выгрузкой.</div>${(dySecCfg(),dyHtml('secs'))}</div>`; }
 function vSections(){ loadSec(); if(!SE) return '<div class="card"><div class="sub">Загрузка сводки по участкам…</div></div>'; if(SE.none||!SE.secs) return '';
   const per=S.sp, st=SE.secs.map(s=>secStat(s,per)), tot=secTot(st), srt=[...st].sort((a,b)=>a.dn-b.dn), as=SE.asof;
