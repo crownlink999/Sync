@@ -62,9 +62,8 @@ function doPost(e) {
     var c = gh(base + '/git/commits', 'post', {message: 'Файлы с рабочего ПК: ' + files.length + ' шт.', tree: nt.sha, parents: []});
     if (ref) gh(base + '/git/refs/heads/' + branch, 'patch', {sha: c.sha, force: true});
     else gh(base + '/git/refs', 'post', {ref: 'refs/heads/' + branch, sha: c.sha});
-    // сразу запустить сборку (нужно право токена Actions: Read and write; если его нет, сборка стартует по расписанию в течение 15 минут)
-    var dispatch = 'ok';
-    try { gh(base + '/actions/workflows/build.yml/dispatches', 'post', {ref: 'main'}); } catch (x) { dispatch = String(x).slice(0, 200); Logger.log('Запуск сборки не удался: ' + dispatch); }
+    // сразу запустить сборку: крошечный коммит в main (pc/trigger.txt) -> workflow build.yml стартует по push. Нужен только Contents: Read and write (как для inbox), право Actions не нужно.
+    var dispatch = triggerBuild(base);
     return out({ok: true, files: files.length, commit: c.sha, dispatch: dispatch});
   } catch (err) {
     return out({ok: false, error: String(err)});
@@ -106,14 +105,23 @@ function testToken() {
 }
 
 
-// Проверка запуска сборки: выберите testDispatch вверху, нажмите «Выполнить». Если в журнале 403 / "Resource not accessible by personal access token" —
-// у токена нет права Actions: Read and write (GitHub → Settings → Developer settings → Fine-grained tokens → ваш токен → Repository permissions → Actions: Read and write).
-function testDispatch() {
-  var p = PropertiesService.getScriptProperties();
-  var repo = p.getProperty('REPO') || 'crownlink999/Sync';
-  var r = UrlFetchApp.fetch('https://api.github.com/repos/' + repo + '/actions/workflows/build.yml/dispatches', {method: 'post', muteHttpExceptions: true,
-    contentType: 'application/json', payload: JSON.stringify({ref: 'main'}),
-    headers: {Authorization: 'Bearer ' + String(p.getProperty('GH_TOKEN') || '').trim(), Accept: 'application/vnd.github+json'}});
-  var c = r.getResponseCode();
-  Logger.log(c === 204 ? 'ОК: сборка запущена (204). Автозапуск после загрузки будет работать.' : 'Не получилось: ' + c + ' ' + r.getContentText().slice(0, 300));
+function triggerBuild(base) {
+  try {
+    var path = base + '/contents/pc/trigger.txt', sha = null;
+    var cur = UrlFetchApp.fetch(path + '?ref=main', {muteHttpExceptions: true, headers: {Authorization: 'Bearer ' + String(PropertiesService.getScriptProperties().getProperty('GH_TOKEN') || '').trim(), Accept: 'application/vnd.github+json'}});
+    if (cur.getResponseCode() === 200) sha = JSON.parse(cur.getContentText()).sha;
+    var body = {message: 'Запуск сборки', branch: 'main', content: Utilities.base64Encode(new Date().toISOString() + '\n')};
+    if (sha) body.sha = sha;
+    var r = UrlFetchApp.fetch(path, {method: 'put', muteHttpExceptions: true, contentType: 'application/json', payload: JSON.stringify(body),
+      headers: {Authorization: 'Bearer ' + String(PropertiesService.getScriptProperties().getProperty('GH_TOKEN') || '').trim(), Accept: 'application/vnd.github+json'}});
+    var c = r.getResponseCode();
+    if (c >= 300) { Logger.log('Запуск сборки не удался: ' + c + ' ' + r.getContentText().slice(0, 200)); return 'error ' + c; }
+    return 'ok';
+  } catch (x) { Logger.log('Запуск сборки не удался: ' + x); return String(x).slice(0, 200); }
+}
+
+// Проверка в редакторе Apps Script: выберите testTrigger вверху, нажмите «Выполнить». В журнале должно быть «ОК», а на GitHub во вкладке Actions появится запуск build.
+function testTrigger() {
+  var repo = PropertiesService.getScriptProperties().getProperty('REPO') || 'crownlink999/Sync';
+  Logger.log('Результат: ' + triggerBuild('https://api.github.com/repos/' + repo));
 }
