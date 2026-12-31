@@ -63,8 +63,9 @@ function doPost(e) {
     if (ref) gh(base + '/git/refs/heads/' + branch, 'patch', {sha: c.sha, force: true});
     else gh(base + '/git/refs', 'post', {ref: 'refs/heads/' + branch, sha: c.sha});
     // сразу запустить сборку (нужно право токена Actions: Read and write; если его нет, сборка стартует по расписанию в течение 15 минут)
-    try { gh(base + '/actions/workflows/build.yml/dispatches', 'post', {ref: 'main'}); } catch (x) {}
-    return out({ok: true, files: files.length, commit: c.sha});
+    var dispatch = 'ok';
+    try { gh(base + '/actions/workflows/build.yml/dispatches', 'post', {ref: 'main'}); } catch (x) { dispatch = String(x).slice(0, 200); Logger.log('Запуск сборки не удался: ' + dispatch); }
+    return out({ok: true, files: files.length, commit: c.sha, dispatch: dispatch});
   } catch (err) {
     return out({ok: false, error: String(err)});
   } finally {
@@ -102,4 +103,17 @@ function testToken() {
   else if (code === 401) Logger.log('401: токен недействителен (отозван, истёк, обрезан при копировании). Создайте новый и вставьте в GH_TOKEN.');
   else if (code === 404) Logger.log('404: токен рабочий, но у него нет доступа к репозиторию ' + repo + ' (добавьте Sync в токен) или неверное имя REPO.');
   else Logger.log(r.getContentText().slice(0, 300));
+}
+
+
+// Проверка запуска сборки: выберите testDispatch вверху, нажмите «Выполнить». Если в журнале 403 / "Resource not accessible by personal access token" —
+// у токена нет права Actions: Read and write (GitHub → Settings → Developer settings → Fine-grained tokens → ваш токен → Repository permissions → Actions: Read and write).
+function testDispatch() {
+  var p = PropertiesService.getScriptProperties();
+  var repo = p.getProperty('REPO') || 'crownlink999/Sync';
+  var r = UrlFetchApp.fetch('https://api.github.com/repos/' + repo + '/actions/workflows/build.yml/dispatches', {method: 'post', muteHttpExceptions: true,
+    contentType: 'application/json', payload: JSON.stringify({ref: 'main'}),
+    headers: {Authorization: 'Bearer ' + String(p.getProperty('GH_TOKEN') || '').trim(), Accept: 'application/vnd.github+json'}});
+  var c = r.getResponseCode();
+  Logger.log(c === 204 ? 'ОК: сборка запущена (204). Автозапуск после загрузки будет работать.' : 'Не получилось: ' + c + ' ' + r.getContentText().slice(0, 300));
 }

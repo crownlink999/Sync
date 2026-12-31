@@ -13,7 +13,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with: {ref: main, path: site}
       - name: inbox
         id: inbox
@@ -25,7 +25,7 @@ jobs:
           if [ "$SHA" = "$PREV" ] && [ "${{ github.event_name }}" != "workflow_dispatch" ]; then echo "inbox unchanged"; echo "go=0" >> "$GITHUB_OUTPUT"; exit 0; fi
           mkdir -p ../inbox && git archive FETCH_HEAD | tar -x -C ../inbox
           echo "go=1" >> "$GITHUB_OUTPUT"; echo "sha=$SHA" >> "$GITHUB_OUTPUT"
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         if: steps.inbox.outputs.go == '1'
         with: {python-version: '3.12'}
       - if: steps.inbox.outputs.go == '1'
