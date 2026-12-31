@@ -1028,6 +1028,13 @@ def main():
                         CR[dkey] = int(v_)
                     break
             json.dump(CR, open(cr_p, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'), sort_keys=True)
+        try:   # файл «Баланс КПРС»: столбец L по дням (данные за все месяцы); при совпадении даты он точнее рапорта
+            KP = json.load(open(os.path.join(os.path.dirname(PLAN_FILE), 'kprs.json'), encoding='utf-8'))
+            for k_, v_ in KP.items():
+                if v_ and v_ > 0:
+                    CR[k_] = int(v_)
+        except Exception:
+            pass
         D['crews'] = CR
     except Exception as e_:
         D['crews'] = {}

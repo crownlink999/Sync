@@ -1534,7 +1534,7 @@ function svDaily(k,m){ if(WSK.includes(k)) return svWSdaily(k,m); const F=(D.fun
 const svDim=m=>new Date(D.meta.year,m,0).getDate();
 const svNum=x=>typeof x==='number'&&!isNaN(x);
 function svWin(k,m){ const a=svDaily(k,m); if(!a) return []; const n=m<D.meta.month?svDim(m):D.meta.day; return a.slice(0,n); }
-function svAvg(k,m){ if(WSK.includes(k)) return svWS(k,D.meta.year,m,'avg'); if(k==='crews'&&m<D.meta.month) return SV_CREWS26[m-1]!=null?SV_CREWS26[m-1]:null;
+function svAvg(k,m){ if(WSK.includes(k)) return svWS(k,D.meta.year,m,'avg'); if(k==='crews'){ const a=svDaily('crews',m).filter(v=>v>0); if(a.length) return a.reduce((x,y)=>x+y,0)/a.length; if(m<D.meta.month) return SV_CREWS26[m-1]!=null?SV_CREWS26[m-1]:null; }
   if(k==='wc'){ const o=svAvg('oil',m), r=svAvg('kor',m); return o!=null&&r?(r-o)/r*100:null; }
   const a=svWin(k,m).filter(x=>svNum(x)&&x>0); return a.length?a.reduce((s,x)=>s+x,0)/a.length:null; }
 function svDay(k,m){ if(WSK.includes(k)) return svWS(k,D.meta.year,m,'day'); if(k==='wc'){ const o=svDay('oil',m), r=svDay('kor',m); return o!=null&&r?(r-o)/r*100:null; }

@@ -74,6 +74,8 @@ for path, name in files:
                     d = r[0]
         elif 'Свод' in sn and 'Приход газа' in sn and 'Расход газа' in sn:
             typ = 'gasrep'
+        elif 'Көтеру қондырғы барлық саны' in sn and 'Желтоқсан' in sn:
+            typ = 'kprs'
         elif 'Январь' in sn and 'Декабрь' in sn:
             typ = 'ctvs'
         elif len(sn) == 1 and str(wb[wb.sheetnames[0]]['B3'].value or '').startswith('МПГУ-23/'):
@@ -125,6 +127,18 @@ if os.path.exists(vp):
     except Exception:
         ver_old = {}
 src = dict(ver_old.get('src', {}))
+
+if 'kprs' in best:   # бригады КПРС по дням: строим ДО сводок № 8/№ 9, их собирает build_data
+    kp = os.path.join(ROOT, 'data', 'kprs.json')
+    if run([sys.executable, '-I', os.path.join(TOOLS, 'build_kprs.py'), best['kprs'][2], kp + '.new']):
+        os.replace(kp + '.new', kp)
+        src['kprs'] = {'name': best['kprs'][3], 'date': str(best['kprs'][0])}
+    else:
+        warns.append('баланс КПРС: ошибка чтения (прежние данные оставлены)')
+        try:
+            os.remove(kp + '.new')
+        except OSError:
+            pass
 
 if 'f8' in best and 'f9' in best:
     plan = best['plan'][2] if 'plan' in best else '-'
