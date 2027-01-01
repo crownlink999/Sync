@@ -285,6 +285,7 @@ tr.tot td{font-weight:800;border-top:2px solid var(--line);background:var(--card
 <div id="app" hidden>
   <div class="top"><div class="row">
     <div class="brand">Основные <b>сводки</b></div><div class="sp"></div>
+    <div class="seg" id="xsw" title="Вид"><button class="on" data-x="0">Текущая</button><button data-x="1">✦ Со схемой</button></div>
     <div class="stp" id="stP"><h4>Тема</h4><div class="seg blk" id="stT"><button data-ui="theme|light">Светлая</button><button data-ui="theme|dim">Приглушённая</button><button data-ui="theme|dark">Тёмная</button></div><h4>Цвета карт</h4><div class="seg blk" id="stH"><button data-ui="heat|soft">Мягкие</button><button data-ui="heat|norm">Обычные</button><button data-ui="heat|bright">Яркие</button></div><h4>Размер</h4><div class="seg blk" id="stZ"><button data-ui="zoom|xs" style="font-size:9px">A</button><button data-ui="zoom|s" style="font-size:11px">A</button><button data-ui="zoom|m" style="font-size:14px">A</button><button data-ui="zoom|l" style="font-size:17px">A</button></div></div><button id="stBtn" class="dtoday" aria-label="Оформление" style="margin-right:6px">◐</button><button id="dToday" class="dtoday" hidden>Сегодня</button><div class="dstep"><button id="dPrev" aria-label="Назад">‹</button><span id="dLbl">—</span><button id="dNext" aria-label="Вперёд">›</button></div>
   </div></div>
   
@@ -644,6 +645,10 @@ document.addEventListener('click',e=>{ const b=e.target.closest('.cpi[data-act]'
   else if(act==='tsv'){ text=b.dataset.tsv; }
   }catch(err){ console.error(err); return; }
   if(!text) return; writeClip(text,ok=>cpFlash(b,ok),html); },true);
+/* ======================= ВИД «СО СХЕМОЙ» (отдельные x.js / x.css; прежний вид не меняется) ======================= */
+function xGo(){ if(window.X&&X.enter){ X.enter(); return; } if(window.__xl) return; window.__xl=1; const sc=document.createElement('script'); sc.src='x.js?v=1'; sc.onload=()=>{ window.__xl=0; X.enter(); }; sc.onerror=()=>{ window.__xl=0; alert('Не удалось загрузить вид «Со схемой». Проверьте интернет.'); }; document.head.appendChild(sc); }
+document.addEventListener('click',e=>{ const b=e.target.closest('#xsw button'); if(b&&b.dataset.x==='1') xGo(); });
+
 function render(top){ document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===S.tab));
   const dd=D.meta.day; $('#dLbl').textContent=`${S.day} ${MG[curM()-1]}`; $('#dPrev').disabled=S.day<=1; $('#dNext').disabled=S.day>=dd; $('#dToday').hidden=S.day>=dd;
   const fn={home:vHome,oil:vOil,idle:vIdle,ppd:vPpd,water:vWater,steam:vSteam,liq:vLiq,gas:vGas,wells:vWells,more:vMore}[S.tab]; $('#view').innerHTML=staleNote()+fn(); bindCharts($('#view')); bindView(); if(S.tab==='wells'&&WS) bindWells();
@@ -2309,7 +2314,7 @@ async function boot(){
     $('#ver').innerHTML=`Обновлено ${v.built.slice(8,10)}.${v.built.slice(5,7)} ${v.built.slice(11)} · №8 от ${f(s.f8)} · №9 от ${f(s.f9)} · Well Status от ${f(s.ws)}`+(age>30?' <b class="bad">· данные устарели</b>':'')+((v.warn||[]).length?'<br><span class="bad">'+v.warn.join('<br>')+'</span>':''); }).catch(()=>{});
   $('#dToday').onclick=()=>{S.day=D.meta.day;render()}; $('#dPrev').onclick=()=>{ if(S.day>1){S.day--;render()} }; $('#dNext').onclick=()=>{ if(S.day<D.meta.day){S.day++;render()} };
   $('#bk').onclick=closeSheet; $('#shX').onclick=closeSheet;
-  const go=()=>{ $('#app').hidden=false; $('#nav').hidden=false; render(true); $('#cover').classList.add('out'); setTimeout(()=>$('#cover').remove(),600); };
+  const go=()=>{ $('#app').hidden=false; $('#nav').hidden=false; render(true); $('#cover').classList.add('out'); setTimeout(()=>$('#cover').remove(),600); try{ if(localStorage.getItem('svodki.xm')==='1') xGo(); }catch(e){} };
   $('#cvGo').onclick=go; $('#cover').addEventListener('dblclick',go);
   let st=null; try{ st=JSON.parse(sessionStorage.getItem(SK)||'null'); }catch(e){}
   if(st&&st.in){ SKEYS.forEach(k=>{ if(st[k]!==undefined) S[k]=st[k]; }); if(st.day&&st.day>=1&&st.day<=D.meta.day&&st.dm===D.meta.day&&st.day<D.meta.day) S.day=st.day; if(!document.querySelector('#nav button[data-t="'+S.tab+'"]')) S.tab='home'; $('#app').hidden=false; $('#nav').hidden=false; render(); $('#cover').remove(); setTimeout(()=>scrollTo(0,st.y||0),80); setTimeout(()=>scrollTo(0,st.y||0),600); }
