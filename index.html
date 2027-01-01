@@ -262,6 +262,8 @@ tr.tot td{font-weight:800;border-top:2px solid var(--line);background:var(--card
 .svt.dd tr.svs td{border-left:0}
 @media(min-width:1000px){.svt.dd{table-layout:fixed;width:100%;min-width:0}.svt.dd .svf{min-width:0;max-width:none;width:150px;font-size:11.5px;line-height:1.2}.svt.dd th,.svt.dd td{padding:6px 1px;font-size:10.5px;text-align:center;letter-spacing:-.2px}.svt.dd th{font-size:10.5px}.svt.dd th small{font-size:9px}.svt.dd td.svf{padding:6px 6px;text-align:left}.svt.dd th.svf{padding:6px 6px;text-align:left}}
 @media(min-width:1000px) and (max-width:1500px){.svt.dd .svf{width:118px}.svt.dd th,.svt.dd td{font-size:9.5px;letter-spacing:-.3px}.svt.dd td.svf,.svt.dd th.svf{font-size:10.5px}}
+.fl{animation:flw 1.5s linear infinite}.fr{animation-direction:normal}@keyframes flw{to{stroke-dashoffset:-16}}@media(prefers-reduced-motion:reduce){.fl{animation:none}}
+.kc .mt.pc{margin-top:4px;font-size:12px}.kc .mt.pc b{font-weight:800}
 </style>
 </head>
 <body>
@@ -285,7 +287,6 @@ tr.tot td{font-weight:800;border-top:2px solid var(--line);background:var(--card
 <div id="app" hidden>
   <div class="top"><div class="row">
     <div class="brand">Основные <b>сводки</b></div><div class="sp"></div>
-    <div class="seg" id="xsw" title="Вид"><button class="on" data-x="0">Текущая</button><button data-x="1">✦ Со схемой</button></div>
     <div class="stp" id="stP"><h4>Тема</h4><div class="seg blk" id="stT"><button data-ui="theme|light">Светлая</button><button data-ui="theme|dim">Приглушённая</button><button data-ui="theme|dark">Тёмная</button></div><h4>Цвета карт</h4><div class="seg blk" id="stH"><button data-ui="heat|soft">Мягкие</button><button data-ui="heat|norm">Обычные</button><button data-ui="heat|bright">Яркие</button></div><h4>Размер</h4><div class="seg blk" id="stZ"><button data-ui="zoom|xs" style="font-size:9px">A</button><button data-ui="zoom|s" style="font-size:11px">A</button><button data-ui="zoom|m" style="font-size:14px">A</button><button data-ui="zoom|l" style="font-size:17px">A</button></div></div><button id="stBtn" class="dtoday" aria-label="Оформление" style="margin-right:6px">◐</button><button id="dToday" class="dtoday" hidden>Сегодня</button><div class="dstep"><button id="dPrev" aria-label="Назад">‹</button><span id="dLbl">—</span><button id="dNext" aria-label="Вперёд">›</button></div>
   </div></div>
   
@@ -645,9 +646,6 @@ document.addEventListener('click',e=>{ const b=e.target.closest('.cpi[data-act]'
   else if(act==='tsv'){ text=b.dataset.tsv; }
   }catch(err){ console.error(err); return; }
   if(!text) return; writeClip(text,ok=>cpFlash(b,ok),html); },true);
-/* ======================= ВИД «СО СХЕМОЙ» (отдельные x.js / x.css; прежний вид не меняется) ======================= */
-function xGo(){ if(window.X&&X.enter){ X.enter(); return; } if(window.__xl) return; window.__xl=1; const sc=document.createElement('script'); sc.src='x.js?v=1'; sc.onload=()=>{ window.__xl=0; X.enter(); }; sc.onerror=()=>{ window.__xl=0; alert('Не удалось загрузить вид «Со схемой». Проверьте интернет.'); }; document.head.appendChild(sc); }
-document.addEventListener('click',e=>{ const b=e.target.closest('#xsw button'); if(b&&b.dataset.x==='1') xGo(); });
 
 function render(top){ document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===S.tab));
   const dd=D.meta.day; $('#dLbl').textContent=`${S.day} ${MG[curM()-1]}`; $('#dPrev').disabled=S.day<=1; $('#dNext').disabled=S.day>=dd; $('#dToday').hidden=S.day>=dd;
@@ -684,7 +682,7 @@ function kcard(key){ const k=K(key,S.day), p=pct(k.mtdFact,k.mtdPlan), dp=k.dayP
   <div class="big num">${fmt(k.dayFact)}<small>${k.unit}/сут</small></div><div class="pl">план за сутки ${fmt(k.dayPlan)}</div>
   ${spark(k.series.slice(Math.max(0,S.day-14),S.day),k.dayPlan,KCOL[key])}
   <div class="bar ${bc}"><i style="width:${Math.min(100,p)}%"></i></div>
-  <div class="mt"><span>с нач. месяца ${fmt(k.mtdFact)}</span><b class="${Math.round(k.mtdDev)<0?'bad':Math.round(k.mtdDev)>0?'good':''}">${sgn(k.mtdDev)}</b></div></button>`; }
+  <div class="mt"><span>с нач. месяца ${fmt(k.mtdFact)}</span><b class="${Math.round(k.mtdDev)<0?'bad':Math.round(k.mtdDev)>0?'good':''}">${sgn(k.mtdDev)}</b></div>${k.mtdPlan&&k.ytdPlan?`<div class="mt pc"><span>выполнение плана: месяц <b class="${p>=100?'good':p>=97?'warn':'bad'}">${fmt(p,1)}%</b></span><span>с начала года <b class="${pct(k.ytdFact,k.ytdPlan)>=100?'good':pct(k.ytdFact,k.ytdPlan)>=97?'warn':'bad'}">${fmt(pct(k.ytdFact,k.ytdPlan),1)}%</b></span></div>`:''}</button>`; }
 function alerts(){
   const A=[], d=S.day, M=curM(), i=d-1;
   const add=(lvl,t,s)=>A.push({lvl,t,s});
@@ -751,6 +749,48 @@ function vTodo(){ const T=todoList(); if(!T.length) return '';
   return `<div class="sec">Что делать сегодня <span class="pill">по аналитике</span></div>
   <div class="card" style="margin-top:8px">${T.map((x,n)=>`<div class="td ${L[x.pr][1]}" ${x.wid?`data-w="${esc(x.wid)}"`:`data-go="${x.go}"`}><div class="tn">${n+1}</div><div class="tb"><div class="tl"><span class="tg">${L[x.pr][0]}</span> ${x.t}</div><div class="s">${x.why}</div><div class="ta">→ ${x.act}</div></div></div>`).join('')}
   <div class="note">Список строится автоматически: остановки и недовыработка пара, простои по ГЗУ, падение Qж по Well Status, отставание от плана, газ. Нажмите пункт — откроется нужная вкладка.</div></div>`; }
+/* ======================= мини-схема потока: слева входит, в центре круг, справа выходит ======================= */
+function flowSvg(o){ // o:{L:[{t,v,c}],hub:{t,v},R:[{t,v,c}],u:'м³'}
+  const cmp=innerWidth<700, W=cmp?400:880, nw=cmp?134:262, fs=cmp?12.5:16, fv=cmp?15:20, lh=cmp?15:20, maxc=cmp?13:24, gap=cmp?9:12, hr=cmp?42:70;
+  const wrap=(t,n)=>{ const ln=[]; let c=''; for(const x of String(t).split(' ')){ if(c&&(c+' '+x).length>n){ ln.push(c); c=x; } else c=c?c+' '+x:x; } if(c) ln.push(c); return ln.slice(0,3); };
+  const prep=a=>a.map(n=>({...n,ln:wrap(n.t,maxc),h:0})).map(n=>(n.h=n.ln.length*lh+fv+18,n));
+  const L=prep(o.L), R=prep(o.R), colH=a=>a.reduce((s,n)=>s+n.h,0)+gap*Math.max(0,a.length-1);
+  const H=Math.max(colH(L),colH(R),hr*2+24)+8, cx=W/2, cy=H/2;
+  const mx=Math.max(1,...o.L.concat(o.R).map(n=>Math.abs(n.v||0)),Math.abs(o.hub.v||0));
+  const lay=(a,side)=>{ let y=(H-colH(a))/2; return a.map(n=>{ const r={...n,y,cyn:y+n.h/2}; y+=n.h+gap; r.x=side<0?0:W-nw; return r; }); };
+  const LL=lay(L,-1), RR=lay(R,1), u=o.u||'м³';
+  const nt=n=>`<g><rect x="${n.x}" y="${n.y}" width="${nw}" height="${n.h}" rx="12" fill="var(--s1)" stroke="var(--line)"/><rect x="${n.x+(n.x?0:0)}" y="${n.y}" width="6" height="${n.h}" rx="3" fill="${n.c}"/>`
+   +n.ln.map((s,k)=>`<text x="${n.x+16}" y="${n.y+8+lh*(k+.82)}" font-size="${fs}" font-weight="700" fill="var(--ink)">${s}</text>`).join('')
+   +`<text x="${n.x+16}" y="${n.y+n.h-9}" font-size="${fv}" font-weight="800" fill="${n.c}" style="font-variant-numeric:tabular-nums">${n.v==null?'—':fmt(n.v)}<tspan font-size="${fs-2}" font-weight="600" fill="var(--mut)"> ${u}</tspan></text></g>`;
+  const cab=(n,side)=>{ const w=2.5+13*Math.abs(n.v||0)/mx, x1=side<0?nw:W-nw, x2=side<0?cx-hr:cx+hr, y1=n.cyn, y2=cy+(n.cyn-cy)*.30, dx=(x2-x1)/2;
+    const d=`M${x1} ${y1} C${x1+dx} ${y1},${x2-dx} ${y2},${x2} ${y2}`;
+    return `<path d="${d}" fill="none" stroke="${n.c}" stroke-opacity=".28" stroke-width="${w.toFixed(1)}" stroke-linecap="round"/><path class="fl${side<0?'':' fr'}" d="${d}" fill="none" stroke="${n.c}" stroke-width="${Math.max(2,w*.32).toFixed(1)}" stroke-linecap="round" stroke-dasharray="1 15"/>`; };
+  const hl=wrap(o.hub.t,cmp?8:12);
+  const hub=`<circle cx="${cx}" cy="${cy}" r="${hr}" fill="var(--card)" stroke="var(--em)" stroke-width="3"/>`
+   +hl.map((s,k)=>`<text x="${cx}" y="${cy-(hl.length-1)*lh*.5+lh*k-(cmp?5:7)}" text-anchor="middle" font-size="${fs}" font-weight="700" fill="var(--mut)">${s}</text>`).join('')
+   +`<text x="${cx}" y="${cy+hl.length*lh*.5+(cmp?10:13)}" text-anchor="middle" font-size="${fv}" font-weight="800" fill="var(--ink)" style="font-variant-numeric:tabular-nums">${o.hub.v==null?'—':fmt(o.hub.v)}</text>`;
+  return `<svg class="flow" viewBox="0 0 ${W} ${H}" role="img" aria-label="${o.hub.t}" style="width:100%;max-width:${cmp?420:940}px;display:block;margin:6px auto 0;font-family:var(--sans)">${LL.map(n=>cab(n,-1)).join('')}${RR.map(n=>cab(n,1)).join('')}${LL.concat(RR).map(nt).join('')}${hub}</svg>`;
+}
+
+function ppdFlow(M,i){ const g=sub=>{ const r=injRow(M,sub); return r?at(r.v,i):null; };
+  const a=g('Закачка воды ЦППН-БКНС'), b=g('Закачка воды ДНС-БКНС'), vk=g('Всего внутриконтурная закачка (по счетч'), zk=g('Всего законтурная закачка (по счетч'), tot=g('Всего закачка воды (по счетч');
+  const vz=g('Всего внутриконтурная закачка (по замеру'), zz=g('Всего законтурная закачка (по замеру'), tz=g('Всего закачка воды (замерн');
+  if(tot==null&&a==null) return '';
+  const sv=fmt; 
+  return `<div class="card" style="margin-top:8px"><h3>Куда идёт подтоварная вода</h3><div class="sub">м³ за сутки, по счётчикам БКНС: подтоварная вода → закачка → внутриконтурная и законтурная</div>
+   ${flowSvg({L:[{t:'Подтоварная вода · ЦППН-БКНС',v:a,c:C.blue},{t:'Подтоварная вода · ДНС-БКНС',v:b,c:C.teal}],hub:{t:'Закачка воды',v:tot},R:[{t:'Внутриконтурная закачка',v:vk,c:C.fact},{t:'Законтурная закачка',v:zk,c:C.plan}],u:'м³'})}
+   ${tz!=null?`<div class="note" style="margin-top:6px">По замеру скважин: внутриконтурная ${sv(vz)} · законтурная ${sv(zz)} · всего ${sv(tz)} м³${tot!=null&&tz!=null?` (замер − счётчик: ${sgn(tz-tot,0)})`:''}.</div>`:''}</div>`; }
+function waterFlows(M,i){ const oz=re=>{ const r=balRow('ozpvBal',re,M); return r?at(r.v,i):null; };
+  const lq=n=>{ const r=(D.liq[M]||{})[n]; return r&&r.noreg?at(r.noreg,i):null; };
+  const c1=lq('ЦДН-1'),c2=lq('ЦДН-2'),c3=lq('ЦДН-3'), all=lq('ИТОГО');
+  const ozIn=oz(/^Всего отпуск пластовой воды на ОЗПВ$/), d2=oz(/^Отпуск пластовой воды с ДНС-2/), cp=oz(/^Отпуск пластовой воды с ЦППН/), des=oz(/^Прием опресненной воды от ОЗПВ/), br=oz(/^Всего поступление возвратной воды/), b2=oz(/^Поступление возвратной сточной воды \(рассол\) с ОЗПВ на ДНС-2/), bc=oz(/^Поступление возвратной сточной воды \(рассол\) с ОЗПВ на ЦППН/);
+  let h='';
+  if(all!=null) h+=`<div class="card"><h3>Движение жидкости по промыслу</h3><div class="sub">Qж без регенерации, т/сут: ЦДН-1 идёт на ЦППН напрямую, ЦДН-2 и ЦДН-3 — через ДНС, дальше жидкость уходит на ЦППН</div>
+   ${flowSvg({L:[{t:'ЦДН-1',v:c1,c:C.fact},{t:'ЦДН-2',v:c2,c:C.blue},{t:'ЦДН-3',v:c3,c:C.violet}],hub:{t:'Жидкость',v:all},R:[{t:'ЦППН напрямую (ЦДН-1)',v:c1,c:C.fact},{t:'ДНС (ЦДН-2 и ЦДН-3)',v:c2!=null&&c3!=null?c2+c3:null,c:C.blue}],u:'т'})}</div>`;
+  if(ozIn!=null) h+=`<div class="card"><h3>Пластовая вода и ОЗПВ</h3><div class="sub">м³ за сутки: пластовая вода с ДНС-2 и ЦППН идёт на завод ОЗПВ, оттуда опреснённая вода — на пар, а рассол возвращается на ДНС-2 и ЦППН</div>
+   ${flowSvg({L:[{t:'Пластовая вода с ДНС-2',v:d2,c:C.teal},{t:'Пластовая вода с ЦППН',v:cp,c:C.blue}],hub:{t:'ОЗПВ',v:ozIn},R:[{t:'Опреснённая вода на пар',v:des,c:C.fact},{t:'Рассол на ДНС-2',v:b2,c:C.plan},{t:'Рассол на ЦППН',v:bc,c:C.violet}],u:'м³'})}</div>`;
+  return h; }
+
 function vHome(){
   const A=alerts(), M=curM(), i=S.day-1, ok=A.filter(a=>a.lvl==='b').length, wr=A.filter(a=>a.lvl==='w').length;
   const fi=D.today.fundInj;
@@ -997,7 +1037,7 @@ function vPpd(){
   const press=R.filter(r=>/^Р\.кол/i.test(r.l.split(' · ').pop()));
   const tr=(r)=>{ const v=at(r.v,i),p=at(r.v,i-1); const avg=sum(r.v)/Math.max(1,r.v.length); return `<tr><td class="nm">${cleanL(r.l)}</td><td class="num"><b>${fmt(v,v<100&&v%1?1:0)}</b></td><td class="num ${v<p?'bad':v>p?'good':''}">${p!=null?sgn(v-p,v<100&&v%1?1:0):'—'}</td><td class="num">${fmt(avg,0)}</td></tr>`; };
   return `<div class="sec">Закачка воды в пласт (ППД) · ${S.day} ${MG[M-1]}</div>
-  ${ppdCats(i)}${secInjCard()}
+  ${ppdFlow(M,i)}${ppdCats(i)}${secInjCard()}
   <div class="card"><h3>Закачка воды: календарь года</h3><div class="sub">по счётчику Siemens; плана по суткам нет — цвет относительно медианы месяца</div>${heatYear('inj','inj')}</div>
   <div class="grid g3">
    <div class="kc"><div class="nm">Закачка (замер по скв.)</div><div class="big num">${fmt(at(zam.v,i))}<small>м³</small></div><div class="pl">счётчик Siemens ${fmt(at(sie.v,i))}</div><div class="pl">${chip(at(sie.v,i)-at(zam.v,i),'расх. '+sgn(at(sie.v,i)-at(zam.v,i)),1)}</div></div>
@@ -2174,7 +2214,10 @@ function vWaterSvod(){ const M=curM(), VB=(D.volgaBal||{})[M]||[], OB=(D.ozpvBal
   const head=`<div class="hm hh"><span style="flex-basis:104px"></span><div class="cells">${dys.map(x=>`<i class="dh d2">${x.d}</i>`).join('')}</div><span></span></div>`;
   const calH=cal.map(c=>`<div class="hm" data-ref="${c.ref!=null?c.ref:''}"><span class="hl" style="flex-basis:104px;font-size:10.5px">${c.nm}</span><div class="cells">${c.f.map(x=>`<i class="${hcl(x.v,c.ref)}" data-v="${x.v==null?'':x.v}" data-dt="${Y}-${String(x.m).padStart(2,'0')}-${String(x.d).padStart(2,'0')}"></i>`).join('')}</div><span class="hp num" style="flex-basis:44px">${fmt(c.f.length?c.f[c.f.length-1].v:null,0)}</span></div>`).join('');
   const bar=(r)=>`<div ${r.key==='ctvs'?'data-wt="ct" style="cursor:pointer"':''}>${hbars([{t:r.nm+(r.key==='ctvs'?' ›':''),s:`${fmt(r.v/out*100,0)}% расхода${r.key==='cppn'&&desal?` · из них обессоливание ${fmt(desal)}`:''}`,v:r.v||0,vs:' м³',c:r.c}])}${r.p!=null&&r.v!=null?`<div class="sub" style="margin:-4px 0 6px;text-align:right"><span class="${dcl(r.v-r.p,0,true)}">${sgn(r.v-r.p,0)} к вчера</span></div>`:''}</div>`;
+  const wShort=['Парогенераторы','ЦППН','Посёлок ЦТВС','Стояк для АЦН','Регенерация котлов','Прочее'], wCol=[C.fact,C.blue,C.teal,C.violet,C.plan,C.grey];
+  const wFlow=`<div class="card" style="margin-top:8px"><h3>Откуда вода и куда уходит</h3><div class="sub">м³ за сутки: приём слева, расход справа. Линии толще там, где воды больше</div>${flowSvg({L:[{t:'Опреснённая вода (ОЗПВ)',v:inO,c:C.teal},{t:'Волжская вода (ТОО «МВ»)',v:inV,c:C.blue}],hub:{t:'Вода',v:inAll},R:rows.map((r,k)=>({t:wShort[k],v:r.v,c:wCol[k]})).filter(n=>n.v),u:'м³'})}</div>${waterFlows(M,i)}`;
   return `<div class="sec">Вода: откуда и куда · ${S.day} ${MG[M-1]}</div>
+  ${wFlow}
   <div class="card" style="margin-top:8px"><div class="sub">Схема: <b>приём</b> (Волжская от ТОО «МВ» и опреснённая с ОЗПВ) → <b>расход</b> (парогенераторы, ЦППН, посёлок ЦТВС, регенерация и прочее). Данные — «Баланс воды» сводки № 8.</div>
    <div class="grid g3" style="margin-top:10px">
     <div class="kc"><div class="nm">Приём воды</div><div class="big num">${fmt(inAll)}<small>м³/сут</small></div><div class="krs"><div class="kr"><span>Опреснённая (ОЗПВ)</span><b class="num">${fmt(inO)}</b></div><div class="kr"><span>Волжская (ТОО «МВ»)</span><b class="num">${fmt(inV)}</b></div></div></div>
@@ -2198,7 +2241,10 @@ function vGasSvod(){ const G=D.gas; if(!G||!Object.keys(G).length) return '<div 
   const bar=([t,k,c,lk])=>{ const v=val(k), p=val(k,1); return `<div ${lk?'data-gt="u" style="cursor:pointer"':''}>${hbars([{t:t+(lk?' ›':''),s:fmt((v||0)/outV*100,0)+'% расхода',v:v||0,vs:' м³',c}].map(x=>({...x,v:x.v})))}${p!=null?`<div class="sub" style="margin:-4px 0 6px;text-align:right"><span class="${dcl(v-p,-3,true)}">${sgn(v-p,0)} м³ к вчера</span></div>`:''}</div>`; };
   const srcBar=([t,k,c])=>{ const v=val(k); return hbars([{t,s:fmt((v||0)/inV*100,0)+'% приёма',v:(v||0),vs:' м³',c}]); };
   const mIn=mt('in_total'), mOut=mt('out_total');
+  const gFlow=`<div class="card" style="margin-top:8px"><h3>Откуда газ и куда уходит</h3><div class="sub">м³ за сутки: приём слева, расход справа. Линии толще там, где газа больше</div>${flowSvg({L:[{t:'АГРС-4 (ППГ, ДНС-1)',v:val('in_a4'),c:C.blue},{t:'АГРС-3 (ЦППН)',v:val('in_a3'),c:C.teal},{t:'АГРС-1 (ЦТВС)',v:val('in_a1'),c:C.violet},{t:'Попутный газ (ГКУ)',v:val('in_assoc'),c:C.fact}].filter(n=>n.v),hub:{t:'Газ',v:inV},R:[{t:'Пар · котлы',v:boil,c:C.fact},{t:'ЦППН · подготовка нефти',v:val('out_cppn'),c:C.blue},{t:'ДНС-2 · подогрев',v:val('out_dns2'),c:C.teal},{t:'ЦДН-3 · подогрев',v:val('out_cdn3'),c:C.violet},{t:'ЦТВС · посёлок',v:val('out_ctvs'),c:C.bad},{t:'ЦДН-1 · подогрев',v:val('out_cdn1'),c:C.plan}].filter(n=>n.v),u:'м³'})}
+   <div class="note" style="margin-top:6px">Приём ${fmt(inV)} м³ · расход ${fmt(outV)} м³ · разница ${sgn(inV-outV,0)} м³.</div></div>`;
   return `<div class="sec">Газ: откуда и куда · ${last.d} ${MG[last.m-1]}</div>
+  ${gFlow}
   <div class="card" style="margin-top:8px"><div class="sub">Схема: <b>приём</b> (природный газ с трёх АГРС и попутный газ ГКУ) → <b>расход</b> (парогенераторы — основной потребитель, подготовка нефти, подогрев, посёлок). Всё в м³ за сутки.</div>
    <div class="grid g3" style="margin-top:10px">
     <div class="kc"><div class="nm">Приём газа</div><div class="big num">${gtk(inV)}<small>м³</small></div><div class="krs"><div class="kr"><span>Природный (Каламкас)</span><b class="num">${gtk(val('in_kal'))}</b></div><div class="kr"><span>Попутный</span><b class="num">${gtk(val('in_assoc'))}</b></div></div></div>
@@ -2314,7 +2360,7 @@ async function boot(){
     $('#ver').innerHTML=`Обновлено ${v.built.slice(8,10)}.${v.built.slice(5,7)} ${v.built.slice(11)} · №8 от ${f(s.f8)} · №9 от ${f(s.f9)} · Well Status от ${f(s.ws)}`+(age>30?' <b class="bad">· данные устарели</b>':'')+((v.warn||[]).length?'<br><span class="bad">'+v.warn.join('<br>')+'</span>':''); }).catch(()=>{});
   $('#dToday').onclick=()=>{S.day=D.meta.day;render()}; $('#dPrev').onclick=()=>{ if(S.day>1){S.day--;render()} }; $('#dNext').onclick=()=>{ if(S.day<D.meta.day){S.day++;render()} };
   $('#bk').onclick=closeSheet; $('#shX').onclick=closeSheet;
-  const go=()=>{ $('#app').hidden=false; $('#nav').hidden=false; render(true); $('#cover').classList.add('out'); setTimeout(()=>$('#cover').remove(),600); try{ if(localStorage.getItem('svodki.xm')==='1') xGo(); }catch(e){} };
+  const go=()=>{ $('#app').hidden=false; $('#nav').hidden=false; render(true); $('#cover').classList.add('out'); setTimeout(()=>$('#cover').remove(),600); try{ localStorage.removeItem('svodki.xm'); }catch(e){} };
   $('#cvGo').onclick=go; $('#cover').addEventListener('dblclick',go);
   let st=null; try{ st=JSON.parse(sessionStorage.getItem(SK)||'null'); }catch(e){}
   if(st&&st.in){ SKEYS.forEach(k=>{ if(st[k]!==undefined) S[k]=st[k]; }); if(st.day&&st.day>=1&&st.day<=D.meta.day&&st.dm===D.meta.day&&st.day<D.meta.day) S.day=st.day; if(!document.querySelector('#nav button[data-t="'+S.tab+'"]')) S.tab='home'; $('#app').hidden=false; $('#nav').hidden=false; render(); $('#cover').remove(); setTimeout(()=>scrollTo(0,st.y||0),80); setTimeout(()=>scrollTo(0,st.y||0),600); }
