@@ -111,6 +111,71 @@ for typ, lst in found.items():
     if len(lst) > 1:
         log('  несколько файлов типа %s - взят %s (%s)' % (typ, lst[-1][3], lst[-1][0]))
 
+
+# ---------- слияние с прежними данными при смене года (ничего не теряем) ----------
+def _jl(path):
+    try:
+        return json.load(open(path, encoding='utf-8'))
+    except Exception:
+        return None
+
+
+def merge_kprs(old, new):
+    out = dict(old or {}); out.update(new); return dict(sorted(out.items()))
+
+
+def merge_sections(old, new):
+    if not old or not old.get('secs'):
+        return new
+    om = {x['id']: x for x in old['secs']}
+    for x in new['secs']:
+        o = om.get(x['id'])
+        if not o:
+            continue
+        idx = {d: i for i, d in enumerate(o['d'])}
+        nd = set(x['d'])
+        keep = [d for d in o['d'] if d not in nd]
+        if not keep:
+            continue
+        alld = sorted(set(o['d']) | nd)
+        nix = {d: i for i, d in enumerate(x['d'])}
+        def col(arr_o, arr_n):
+            res = []
+            for d in alld:
+                if d in nix and arr_n is not None and nix[d] < len(arr_n):
+                    res.append(arr_n[nix[d]])
+                elif d in idx and arr_o is not None and idx[d] < len(arr_o):
+                    res.append(arr_o[idx[d]])
+                else:
+                    res.append(None)
+            return res
+        keys = set(x['v']) | set(o['v'])
+        x['v'] = {k: col(o['v'].get(k), x['v'].get(k)) for k in keys}
+        x['d'] = alld
+        x['start'] = min(x.get('start') or alld[0], o.get('start') or alld[0])
+        x['end'] = max(x.get('end') or alld[-1], o.get('end') or alld[-1])
+    new['asof'] = max([x['d'][-1] for x in new['secs'] if x['d']] or [new.get('asof')])
+    return new
+
+
+def merge_gasunits(old, new):
+    if not old or not old.get('units'):
+        return new
+    d0o = dt.date.fromisoformat(old['d0']); d0n = dt.date.fromisoformat(new['d0'])
+    if d0n <= d0o:
+        return new
+    gap = (d0n - d0o).days
+    ou = {u['id']: u for u in old['units']}
+    for u in new['units']:
+        o = ou.get(u['id'])
+        pre = list((o['v'] if o else [])[:gap])
+        pre += [None] * (gap - len(pre))
+        u['v'] = pre + list(u['v'])
+    new['d0'] = old['d0']; new['year'] = d0o.year
+    return new
+
+
+
 # ---------- 3. сборка ----------
 def run(cmd):
     log('$', ' '.join(os.path.basename(c) if os.path.sep in c else c for c in cmd))
@@ -132,6 +197,9 @@ src = dict(ver_old.get('src', {}))
 if 'kprs' in best:   # бригады КПРС по дням: строим ДО сводок № 8/№ 9, их собирает build_data
     kp = os.path.join(ROOT, 'data', 'kprs.json')
     if run([sys.executable, '-I', os.path.join(TOOLS, 'build_kprs.py'), best['kprs'][2], kp + '.new']):
+        _n = _jl(kp + '.new'); _o = _jl(kp)
+        if _n is not None and _o:
+            json.dump(merge_kprs(_o, _n), open(kp + '.new', 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
         os.replace(kp + '.new', kp)
         src['kprs'] = {'name': best['kprs'][3], 'date': str(best['kprs'][0])}
     else:
@@ -202,6 +270,9 @@ if 'sect' in best:
     sp = os.path.join(ROOT, 'data', 'sections.json')
     ok = run([sys.executable, '-I', os.path.join(TOOLS, 'build_sections.py'), best['sect'][2], sp + '.new'])
     if ok:
+        _n = _jl(sp + '.new'); _o = _jl(sp)
+        if _n and _o:
+            json.dump(merge_sections(_o, _n), open(sp + '.new', 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
         os.replace(sp + '.new', sp)
         src['sect'] = {'name': best['sect'][3], 'date': str(best['sect'][0])}
     else:
@@ -216,6 +287,12 @@ for typ_, tool_, out_ in (('gasu', 'build_gasunits.py', 'gasunits.json'), ('ctvs
         op = os.path.join(ROOT, 'data', out_)
         ok = run([sys.executable, '-I', os.path.join(TOOLS, tool_), best[typ_][2], op + '.new'])
         if ok:
+            _n = _jl(op + '.new'); _o = _jl(op)
+            if typ_ == 'gasu' and _n and _o:
+                json.dump(merge_gasunits(_o, _n), open(op + '.new', 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
+            if typ_ == 'ctvs' and _n and _o and _o.get('year') and _o.get('year') != _n.get('year'):
+                _ad = os.path.join(ROOT, 'data', 'archive'); os.makedirs(_ad, exist_ok=True)
+                shutil.copyfile(op, os.path.join(_ad, 'ctvs-%s.json' % _o['year'])); log('  архив ЦТВС %s сохранён' % _o['year'])
             os.replace(op + '.new', op)
             src[typ_] = {'name': best[typ_][3], 'date': str(best[typ_][0])}
         else:

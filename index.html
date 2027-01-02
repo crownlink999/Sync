@@ -322,7 +322,8 @@ const NOW=()=>D.meta;
 const curM=()=>D.meta.month;
 
 /* ======================= расчёты ======================= */
-function arr(key,m){ return (D.series[key].daily||{})[m]||[]; }
+function arr(key,m){ const X=mvX(m); return X&&X.series&&X.series[key]?((X.series[key].daily||{})[mvM(m)]||[]):[]; }
+function dpOf(key,m){ const X=mvX(m); return X&&X.series&&X.series[key]?((X.series[key].dayPlan||{})[mvM(m)]||0):0; }
 function K(key,d){            // показатели на выбранный день d текущего месяца
   const s=D.series[key],M=curM(),a=arr(key,M),sm=D.summary[key],dd=D.meta.day;
   const dayPlan=s.dayPlan[M]; const fact=at(a,d-1);
@@ -835,7 +836,7 @@ function renderSheetK(){ const key=S.sk,s=D.series[key],M=curM(); const k=K(key,
 }
 
 /* ======================= ДОБЫЧА ======================= */
-function monthSelector(id,cur){ const M=curM(); return `<div class="chips" data-ms="${id}">${Array.from({length:M},(_,j)=>j+1).map(j=>`<button class="cp ${j===cur?'on':''}" data-m="${j}">${MS[j-1]}</button>`).join('')}</div>`; }
+function monthSelector(id,cur,prev){ const M=curM(), lst=[]; if(prev&&PY[D.meta.year-1]) for(let j=-11;j<=0;j++) lst.push(j); for(let j=1;j<=M;j++) lst.push(j); return `<div class="chips" data-ms="${id}">${lst.map(j=>`<button class="cp ${j===cur?'on':''}" data-m="${j}">${MS[mvM(j)-1]}${j<1?' '+svYY(j):''}</button>`).join('')}</div>`; }
 function vOil(){ const seg=`<div class="seg" id="osSeg" style="margin:0 0 10px"><button data-os="field" class="${S.os==='field'?'on':''}">Месторождение</button><button data-os="coast" class="${S.os==='coast'?'on':''}">Прибрежная зона</button></div>`; if(S.os==='coast') return seg+vCoast(); return seg+vOilField(); }
 
 /* ======================= ПРИБРЕЖНАЯ ЗОНА (12А ВВГ) ======================= */
@@ -1072,12 +1073,12 @@ function adaptUnits(){ const U=D.units||[]; if(!U.length) return; const T=D.toda
   T.units=U.map(u=>{const st=u.st||{}; return {name:u.id.replace(' №','. №'),kind:u.kind,no:u.no,where:u.where,steam:st.steam||0,dry:st.dry,hours:st.hours,nominal:NOM[u.kind]};});
   T.unitIssues=U.filter(u=>u.st&&u.st.status!=='ok').map(u=>{const st=u.st; return {name:u.id.replace(' №','. №'),kind:u.kind,status:st.status,steam:st.steam,ref:st.ref,loss:st.loss,days:st.streak,since:st.since,why:u.why||'',lostMonth:st.lostMonth};});
   T.stale=T.stale; }
-function uSeries(u,n){ const out=[]; Object.keys(u.m).map(Number).sort((a,b)=>a-b).forEach(mo=>{ const b=u.m[mo]; (b.s||[]).forEach((v,i)=>out.push({mo,d:i+1,v:v||0,h:(b.h||[])[i],dr:(b.d||[])[i]})); }); return n?out.slice(-n):out; }
+function uSeries(u,n){ const out=[]; const push=(X,uu)=>{ Object.keys(uu.m||{}).map(Number).sort((a,b)=>a-b).forEach(mo=>{ const b=uu.m[mo]; (b.s||[]).forEach((v,i)=>out.push({mo,y:X.meta.year,d:i+1,v:v||0,h:(b.h||[])[i],dr:(b.d||[])[i]})); }); }; const P=PY[D.meta.year-1]; if(P&&P.units){ const pu=P.units.find(x=>x.id===u.id); if(pu) push(P,pu); } push(D,u); return n?out.slice(-n):out; }
 function hmCls(v,ref){ if(!v) return 'h0'; if(!ref) return 'h3'; const r=v/ref; return r>=.95?'h3':r>=.7?'h2':'h1'; }
 function vHeat(){ const U=D.units||[]; if(!U.length) return '';
   const N=30, kinds=[['МПГУ-23т','МПГУ-23т (ППГ-3/4)'],['СПГУ-18тн','СПГУ-18тн'],['МПГУ-11тн','МПГУ-11тн']];
-  const ser=U.map(u=>uSeries(u,N)); const days=ser[0].map(x=>x);
-  const head=`<div class="hm hh"><span></span><div class="cells">${days.map((x,i)=>`<i class="dh d2" data-d="${x.d}">${x.d}</i>`).join('')}</div><span></span></div>`; const YY=D.meta.year||+D.meta.date.slice(0,4), dtu=x=>`${YY}-${String(x.mo).padStart(2,'0')}-${String(x.d).padStart(2,'0')}`;
+  const ser=U.map(u=>uSeries(u,N)); const len0=Math.max(...ser.map(a=>a.length)), ref0=ser.find(a=>a.length===len0); ser.forEach(a=>{ while(a.length<len0){ const t=ref0[len0-a.length-1]||ref0[0]; a.unshift({mo:t.mo,y:t.y,d:t.d,v:0}); } }); const days=ser[0].map(x=>x);
+  const head=`<div class="hm hh"><span></span><div class="cells">${days.map((x,i)=>`<i class="dh d2" data-d="${x.d}">${x.d}</i>`).join('')}</div><span></span></div>`; const YY=D.meta.year||+D.meta.date.slice(0,4), dtu=x=>`${x.y||YY}-${String(x.mo).padStart(2,'0')}-${String(x.d).padStart(2,'0')}`;
   const rows=kinds.map(([k,t])=>{ const ix=U.map((u,j)=>j).filter(j=>U[j].kind===k); if(!ix.length) return '';
     return `<div class="hk">${t}</div>`+ix.map(j=>{ const u=U[j], st=u.st||{}; const cur=st.status;
       return `<div class="hm" data-u="${j}" data-ref="${st.ref||''}"><span class="hl ${cur==='stop'?'bad':cur==='low'?'warn':''}">№${u.no}${u.where?`<em>${u.where.replace('ППГ-','П')}</em>`:''}</span><div class="cells">${ser[j].map(x=>`<i class="${hmCls(x.v,st.ref)}" data-v="${x.v}" data-dt="${dtu(x)}"></i>`).join('')}</div><span class="hp num">${fmt(st.steam)}</span></div>`; }).join(''); }).join('');
@@ -1186,6 +1187,7 @@ function bindView(){
   v.querySelectorAll('[data-gz]').forEach(b=>b.addEventListener('click',()=>showGzu(b.dataset.gz)));
   v.querySelectorAll('[data-hc]').forEach(b=>b.addEventListener('click',()=>heatInfo(b)));
   v.querySelectorAll('[data-hn]').forEach(b=>b.addEventListener('click',()=>{S.hn=S.hn==='0'?'1':'0';const y=scrollY;render();scrollTo(0,y)}));
+  v.querySelectorAll('[data-hp]').forEach(b=>b.addEventListener('click',()=>{S.hp=b.dataset.hp;const y=scrollY;render();scrollTo(0,y)}));
   v.querySelectorAll('[data-hk]').forEach(b=>b.addEventListener('click',()=>{S.hk=b.dataset.hk;const y=scrollY;render();scrollTo(0,y)}));
 }
 
@@ -1195,26 +1197,28 @@ const hcN=v=>v==null?'':v>=100000?Math.round(v/1000)+'к':v>=10000?(v/1000).toFi
 function hcCls(v,dp){ if(v==null) return 'hn'; if(!dp) return 'h3'; const r=v/dp; return r>=.98?'h3':r>=.93?'h2':r>=.85?'h1':'h0'; }
 const hcN2=v=>{ v=+v; if(!isFinite(v)) return ''; const a=Math.abs(v); return a>=100000?Math.round(v/1000)+'к':a>=10000?(v/1000).toFixed(1).replace('.',',')+'к':a>=100?String(Math.round(v)):a>=10?(Math.round(v*10)/10).toString().replace('.',','):(Math.round(v*100)/100).toString().replace('.',','); };
 function numCells(root){ if(S.hn==='0') return; (root||document).querySelectorAll('.hmw:not(.hnum)').forEach(h=>{ const cs=h.querySelectorAll('.cells i[data-v]'); if(!cs.length) return; cs.forEach(i=>{ if(i.dataset.v!==''&&!i.textContent) i.textContent=hcN2(i.dataset.v); }); h.classList.add('hnumg'); }); }
+function hyList(){ const M=curM(), has=!!PY[D.meta.year-1], p=S.hp||'y'; let a=1,b=M; if(p==='py'&&has){ a=-11; b=0; } else if(p!=='y'){ a=Math.max(has?-11:1,M-(+p)+1); } return Array.from({length:b-a+1},(_,i)=>a+i); }
+function hyCtl(){ const y=D.meta.year, has=!!PY[y-1]; if(!has) return ''; const p=S.hp||'y', b=(v,t)=>`<button class="cp ${p===v?'on':''}" data-hp="${v}">${t}</button>`; return `<div class="chips hyc" style="margin:4px 0 8px">${b('y',y+' год')}${b('6','6 мес.')}${b('9','9 мес.')}${b('12','12 мес.')}${b('py',(y-1)+' год')}</div>`; }
 function heatYear(key,id){ const s=D.series[key], M=curM(); if(!s) return '';
-  const rows=[]; for(let m=1;m<=M;m++){ const a=arr(key,m); if(!a.length) continue; const dp=(s.dayPlan||{})[m]||(s.noPlan?medArr(a):0); rows.push({m,a,dp}); }
+  const lst=hyList(), span=lst[0]<1, rows=[]; lst.forEach(m=>{ const a=arr(key,m); if(!a.length) return; const dp=dpOf(key,m)||(s.noPlan?medArr(a):0); rows.push({m,a,dp}); });
   if(!rows.length) return '';
   const nn_=S.hn!=='0', head=`<div class="hm hh"><span style="flex-basis:72px"></span><div class="cells">${Array.from({length:31},(_,i)=>`<i class="dh d2">${i+1}</i>`).join('')}</div>${nn_?'<span class="hs">Итого</span>':''}<span class="hp" style="flex-basis:44px"></span></div>`;
   let tF=0,tP=0,tPn=0;
   const body=rows.map(({m,a,dp})=>{ const nn=a.filter(x=>typeof x==='number').length, f=sum(a), pl=dp?dp*nn:null, pc=pl?f/pl*100:null; tF+=f; if(pl){tP+=pl;tPn+=f;} // для рядов без плана dp — медиана месяца
-    return `<div class="hm"><span class="hl" style="flex-basis:72px">${MSF[m-1]}</span><div class="cells">${Array.from({length:31},(_,i)=>i<a.length?`<i class="${hcCls(a[i],dp)}" data-hc="${key}|${m}|${i}">${S.hn!=='0'?hcN(a[i]):''}</i>`:'<i class="hn" style="opacity:.25"></i>').join('')}</div>${nn_?`<span class="hs num">${fmt(f,0)}</span>`:''}<span class="hp num ${pc!=null&&pc<98?'bad':''}" style="flex-basis:44px">${pc!=null?fmt(pc,0)+'%':fmt(f/a.length,0)}</span></div>`; }).join('');
-  const tot=`<div class="htot"><b>Итого с начала года:</b> факт <b class="num">${fmt(tF,0)}</b>${tP?` · план <b class="num">${fmt(tP,0)}</b> · отклонение <b class="num ${tPn-tP<0?'bad':''}">${tPn-tP>0?'+':''}${fmt(tPn-tP,0)}</b> (${fmt(tPn/tP*100,1)}%)`:''}<span class="sub" style="display:block;margin:2px 0 0">за ${rows.reduce((n,r)=>n+r.a.filter(x=>typeof x==='number').length,0)} сут. с данными${tP?'; план и отклонение — по суткам с планом':''}</span></div>`;
-  return `<div class="hnt"><button class="cp ${S.hn!=='0'?'on':''}" data-hn="1">Цифры в ячейках</button></div><div class="hscr"><div class="hmw${S.hn!=='0'?' hnum':''}" id="hm-${id}">${head}${body}</div></div>${tot}<div class="hinfo"><div class="hh0">Нажмите на квадрат — здесь появятся цифры дня и примечание</div></div>
+    return `<div class="hm"><span class="hl" style="flex-basis:72px">${MSF[mvM(m)-1]}${span?' '+svYY(m):''}</span><div class="cells">${Array.from({length:31},(_,i)=>i<a.length?`<i class="${hcCls(a[i],dp)}" data-hc="${key}|${m}|${i}">${S.hn!=='0'?hcN(a[i]):''}</i>`:'<i class="hn" style="opacity:.25"></i>').join('')}</div>${nn_?`<span class="hs num">${fmt(f,0)}</span>`:''}<span class="hp num ${pc!=null&&pc<98?'bad':''}" style="flex-basis:44px">${pc!=null?fmt(pc,0)+'%':fmt(f/a.length,0)}</span></div>`; }).join('');
+  const tot=`<div class="htot"><b>Итого ${(S.hp||'y')==='y'?'с начала года':'за период'}:</b> факт <b class="num">${fmt(tF,0)}</b>${tP?` · план <b class="num">${fmt(tP,0)}</b> · отклонение <b class="num ${tPn-tP<0?'bad':''}">${tPn-tP>0?'+':''}${fmt(tPn-tP,0)}</b> (${fmt(tPn/tP*100,1)}%)`:''}<span class="sub" style="display:block;margin:2px 0 0">за ${rows.reduce((n,r)=>n+r.a.filter(x=>typeof x==='number').length,0)} сут. с данными${tP?'; план и отклонение — по суткам с планом':''}</span></div>`;
+  return `${hyCtl()}<div class="hnt"><button class="cp ${S.hn!=='0'?'on':''}" data-hn="1">Цифры в ячейках</button></div><div class="hscr"><div class="hmw${S.hn!=='0'?' hnum':''}" id="hm-${id}">${head}${body}</div></div>${tot}<div class="hinfo"><div class="hh0">Нажмите на квадрат — здесь появятся цифры дня и примечание</div></div>
    <div class="lg" style="margin-top:8px"><span><i style="background:var(--hg)"></i>≥98% плана</span><span><i style="background:var(--hy)"></i>93–98%</span><span><i style="background:var(--ho)"></i>85–93%</span><span><i style="background:var(--hr)"></i>&lt;85%</span></div>
    `; }
-function heatInfo(el){ const [key,m,i]=el.dataset.hc.split('|'); const s=D.series[key], a=arr(key,+m), v=a[+i], dp=(s.dayPlan||{})[m]||(s.noPlan?medArr(a):0), nt=notesOf(key==='gasK'||key==='gasA'?'gas':key,`${D.meta.year||+D.meta.date.slice(0,4)}-${String(m).padStart(2,'0')}-${String(+i+1).padStart(2,'0')}`); const dev=dp?v-dp:null, pc=dp?v/dp*100:null;
+function heatInfo(el){ const [key,m,i]=el.dataset.hc.split('|'); const s=D.series[key], a=arr(key,+m), v=a[+i], dp=dpOf(key,+m)||(s.noPlan?medArr(a):0), nt=notesOf(key==='gasK'||key==='gasA'?'gas':key,`${mvY(+m)}-${String(mvM(+m)).padStart(2,'0')}-${String(+i+1).padStart(2,'0')}`); const dev=dp?v-dp:null, pc=dp?v/dp*100:null;
   const box=el.closest('.hmw').parentElement.querySelector('.hinfo'); if(!box) return;
   el.closest('.hmw').querySelectorAll('i.sel').forEach(x=>x.classList.remove('sel')); el.classList.add('sel');
-  box.innerHTML=`<div class="hd">${fullDate(`${D.meta.year||+D.meta.date.slice(0,4)}-${String(m).padStart(2,'0')}-${String(+i+1).padStart(2,'0')}`)}<div class="sub" style="margin:2px 0 0"><b>${esc(s.name)}</b></div><button class="cpi" data-act="tsv" data-tsv="${esc(['Дата','Показатель','План','Факт','Отклонение'].join('\t')+'\n'+[(+i+1)+' '+MG[m-1],s.name,dp?Math.round(dp):'',Math.round(v),dev==null?'':Math.round(dev)].join('\t'))}" title="Копировать">${IC_COPY}</button></div><div class="h3c"><div><small>${s.noPlan?'Медиана':'План'}</small><b>${dp?fmt(dp):'—'}</b></div><div class="mid"><small>Факт, ${s.unit}</small><b>${fmt(v)}</b></div><div><small>Отклонение</small><b class="${dev==null?'':Math.round(dev)<0?'bad':Math.round(dev)>0?'good':''}">${dev==null?'—':sgn(dev)}<i>${pc!=null?' '+fmt(pc,1)+'%':''}</i></b></div></div>`+`${nt.length?`<div class="hn2"><b>Примечание:</b> ${nt.map(esc).join(' ✦ ')}</div>`:''}`; }
+  box.innerHTML=`<div class="hd">${fullDate(`${mvY(+m)}-${String(mvM(+m)).padStart(2,'0')}-${String(+i+1).padStart(2,'0')}`)}<div class="sub" style="margin:2px 0 0"><b>${esc(s.name)}</b></div><button class="cpi" data-act="tsv" data-tsv="${esc(['Дата','Показатель','План','Факт','Отклонение'].join('\t')+'\n'+[(+i+1)+' '+MG[mvM(+m)-1],s.name,dp?Math.round(dp):'',Math.round(v),dev==null?'':Math.round(dev)].join('\t'))}" title="Копировать">${IC_COPY}</button></div><div class="h3c"><div><small>${s.noPlan?'Медиана':'План'}</small><b>${dp?fmt(dp):'—'}</b></div><div class="mid"><small>Факт, ${s.unit}</small><b>${fmt(v)}</b></div><div><small>Отклонение</small><b class="${dev==null?'':Math.round(dev)<0?'bad':Math.round(dev)>0?'good':''}">${dev==null?'—':sgn(dev)}<i>${pc!=null?' '+fmt(pc,1)+'%':''}</i></b></div></div>`+`${nt.length?`<div class="hn2"><b>Примечание:</b> ${nt.map(esc).join(' ✦ ')}</div>`:''}`; }
 function openPop(h){ let p=document.getElementById('pop'); if(!p){ p=document.createElement('div'); p.id='pop'; document.body.appendChild(p); p.addEventListener('click',()=>p.classList.remove('on')); } p.innerHTML=`<div class="pc">${h}<div class="ph2">нажмите, чтобы закрыть</div></div>`; p.classList.add('on'); }
 
 /* ======================= ГАЗ ======================= */
 const gArr=(k,m)=>(((D.gas||{})[m]||{})[k])||[];
-function gFlat(k,n){ const out=[]; Object.keys(D.gas||{}).map(Number).sort((a,b)=>a-b).forEach(m=>gArr(k,m).forEach((v,i)=>out.push({m,d:i+1,v}))); return n?out.slice(-n):out; }
+function gFlat(k,n){ const out=[]; [PY[D.meta.year-1],D].forEach(X=>{ if(!X||!X.gas) return; const y=X.meta.year; Object.keys(X.gas).map(Number).sort((a,b)=>a-b).forEach(m=>((X.gas[m]||{})[k]||[]).forEach((v,i)=>out.push({m,y,d:i+1,v}))); }); return n?out.slice(-n):out; }
 const gm=v=>v==null?'—':fmt(v,0);
 function medianOf(a){ const x=a.filter(v=>v!=null&&v>0).sort((p,q)=>p-q); return x.length?x[Math.floor(x.length/2)]:null; }
 function vGas0(){ const G=D.gas; if(!G||!Object.keys(G).length) return '<div class="empty">Нет данных по газу (лист «Прием и расход газа»).</div>';
@@ -1240,13 +1244,13 @@ function vGas0(){ const G=D.gas; if(!G||!Object.keys(G).length) return '<div cla
   const hmCons=cons.map(([k,nm])=>{ const f=gFlat(k,30); const ref=medianOf(f.map(x=>x.v)); return {nm,f,ref,v:f.length?f[f.length-1].v:null}; });
   const dayH=gFlat('in_total',30);
   const head=`<div class="hm hh"><span style="flex-basis:78px"></span><div class="cells">${dayH.map((x,i)=>`<i class="dh d2" data-d="${x.d}">${x.d}</i>`).join('')}</div><span></span></div>`;
-  const hm=hmCons.map(c=>`<div class="hm" data-ref="${c.ref||''}"><span class="hl" style="flex-basis:78px;font-size:11px">${c.nm}</span><div class="cells">${c.f.map(x=>`<i data-dt="${D.meta.year||+D.meta.date.slice(0,4)}-${String(x.m).padStart(2,'0')}-${String(x.d).padStart(2,'0')}" data-v="${x.v==null?'':x.v}" class="${x.v==null||x.v===0?'h0':(x.v/c.ref>=.9&&x.v/c.ref<=1.1)?'h3':(x.v/c.ref>=.75&&x.v/c.ref<=1.25)?'h2':'h1'}"></i>`).join('')}</div><span class="hp num" style="flex-basis:40px">${c.v!=null?fmt(c.v,0):'—'}</span></div>`).join('');
+  const hm=hmCons.map(c=>`<div class="hm" data-ref="${c.ref||''}"><span class="hl" style="flex-basis:78px;font-size:11px">${c.nm}</span><div class="cells">${c.f.map(x=>`<i data-dt="${x.y||D.meta.year}-${String(x.m).padStart(2,'0')}-${String(x.d).padStart(2,'0')}" data-v="${x.v==null?'':x.v}" class="${x.v==null||x.v===0?'h0':(x.v/c.ref>=.9&&x.v/c.ref<=1.1)?'h3':(x.v/c.ref>=.75&&x.v/c.ref<=1.25)?'h2':'h1'}"></i>`).join('')}</div><span class="hp num" style="flex-basis:40px">${c.v!=null?fmt(c.v,0):'—'}</span></div>`).join('');
   const lab=a=>a.map(x=>x.d+'.'+String(x.m).padStart(2,'0'));
   const T60=gFlat('in_total',60), O60=gFlat('out_total',60), lb60=lab(T60);
   const mons=Object.keys(G).map(Number).sort((a,b)=>a-b);
   const mrows=mons.map(m=>{ const a=gArr('in_total',m), o=gArr('out_total',m), as=gArr('in_assoc',m); const s=x=>x.reduce((t,v)=>t+(v||0),0); return {m,i:s(a),o:s(o),as:s(as),n:a.length}; });
   const uPts=steam.slice(-60);
-  const wk60=T60.map(x=>{ const k=`2026-${String(x.m).padStart(2,'0')}-${String(x.d).padStart(2,'0')}`; return wx[k]?wx[k].t:null; });
+  const wk60=T60.map(x=>{ const k=`${x.y||D.meta.year}-${String(x.m).padStart(2,'0')}-${String(x.d).padStart(2,'0')}`; return wx[k]?wx[k].t:null; });
   return `<div class="sec">Газ · ${D.meta.day} ${MG[M-1]} <span class="pill">сводка № 8</span></div>
   <div class="grid g3">${(()=>{ const pk=(key)=>{ const k=K(key,S.day); const p=k.dayPlan?(k.dayFact/k.dayPlan*100-100):null; return [k,p]; };
     const [kk,pkp]=pk('gasK'), [ka,pap]=pk('gasA'); const ag=(n,k)=>kc(n,gm(val(k)),'м³',`давл. ${fmt(val(k+'_p'),1)} кгс · ${fmt(val(k+'_t'),0)} °C`,chip(val(k)-val(k,1),sgn((val(k)-val(k,1)),0)+' м³',true));
@@ -1312,8 +1316,11 @@ function steamIssues(){
 /* ======================= ЖИДКОСТЬ (лист Qж.) ======================= */
 const LIQ_CDN=[['ЦДН-1',['ГЗУ 12 ВВГ','ГЗУ 33 ПТВ','ГЗУ 34 ПТВ']],['ЦДН-2',['ГЗУ 16 ПТВ','ГЗУ 27 ПТВ']],['ЦДН-3',['ГЗУ 30 ПТВ','ГЗУ 31 ПТВ','ГЗУ 32 ПТВ']]];
 const CDNC={'ЦДН-1':C.fact,'ЦДН-2':C.blue,'ЦДН-3':C.plan};
-function lq(sec,kind,m){ return (((D.liq||{})[m]||{})[sec]||{})[kind]||[]; }
-function lqAt(sec,kind,m,i){ const a=lq(sec,kind,m); return i<a.length?a[i]:null; }
+function lq(sec,kind,m){ const X=mvX(m); return X&&X.liq?((((X.liq||{})[mvM(m)]||{})[sec]||{})[kind]||[]):[]; }
+function lqAt(sec,kind,m,i){ if(i<0){ const p=lq(sec,kind,m-1); return p.length&&p.length+i>=0?p[p.length+i]:null; } const a=lq(sec,kind,m); return i<a.length?a[i]:null; }
+/* скользящее окно в N суток, заканчивающееся выбранным днём; заходит в предыдущий месяц (и в прошлый год) */
+function lqW(sec,kind,m,day,N=31){ let r=lq(sec,kind,m).slice(0,day); if(r.length<N){ const pa=lq(sec,kind,m-1); if(pa.length) r=pa.slice(-(N-r.length)).concat(r); } return r.slice(-N); }
+function lqWD(m,day,len){ return Array.from({length:len},(_,i)=>{ const dt=new Date(mvY(m),mvM(m)-1,day-(len-1-i)); return {d:dt.getDate(),mo:dt.getMonth()}; }); }
 function lqLast(sec,kind,m,day){ const a=lq(sec,kind,m); let i=Math.min(day-1,a.length-1); while(i>0&&a[i]==null)i--; return {i,v:a[i]??null}; }
 function vLiq(){
   if(!D.liq||!D.liq[curM()]) return `<div class="empty">Нет данных листа «Qж.»</div>`;
@@ -1324,27 +1331,27 @@ function vLiq(){
   const gap=kor.v-zam.v, gp=pct(gap,kor.v);
   const dK=kor.v-prev('kor'), avg=(()=>{const a=lq('ИТОГО','kor',m).slice(0,kor.i+1).filter(x=>x!=null);return sum(a)/a.length})();
   const kc=(nm,big,unit,pl,chp)=>`<div class="kc"><div class="nm"><span>${nm}</span></div><div class="big num">${big}<small>${unit}</small></div><div class="pl">${pl||''}</div>${chp?`<div style="margin-top:6px">${chp}</div>`:''}</div>`;
-  const labels=lq('ИТОГО','kor',m).map((_,j)=>j+1), tl=j=>`${j+1} ${MG[m-1]}`;
-  let h=`<div class="sec">Жидкость · ${day} ${MG[m-1]}</div>${monthSelector('liq',m)}
+  const WK=lqW('ИТОГО','kor',m,day), WD=lqWD(m,day,WK.length), labels=WD.map(x=>x.d), tl=j=>`${WD[j].d} ${MG[WD[j].mo]}`;
+  let h=`<div class="sec">Жидкость · ${day} ${MG[mvM(m)-1]}</div>${monthSelector('liq',m,true)}
   <div class="grid g4">
    ${kc('Qж Кориолис',fmt(kor.v),'м³/сут',`среднее за период ${fmt(avg)}`,chip(dK,sgn(dK)+' к пред. дню'))}
    ${kc('Без регенерации',fmt(nr.v),'м³/сут','')}
    ${kc('Qж по замеру',fmt(zam.v),'м³/сут','')}
    ${kc('Обводнённость',fmt(wc.v,1),'%',`пред. день ${fmt(prev('wc'),1)}`,chip(wc.v-prev('wc'),sgn(wc.v-prev('wc'),1)+' п.п.',true))}
   </div>
-  <div class="card"><h3>Qж по дням: Кориолис и замер</h3><div class="sub">всего по МӨЦ-1+2+3 (ЦДН-1, ЦДН-2, ЦДН-3)</div>${chart({labels,tl,series:[{n:'Кориолис',c:C.fact,v:lq('ИТОГО','kor',m),t:'area'},{n:'Без регенерации',c:C.blue,v:lq('ИТОГО','noreg',m)},{n:'По замеру',c:C.plan,v:lq('ИТОГО','zam',m)}],h:230,xt:10})}</div>`;
+  <div class="card"><h3>Qж по дням: Кориолис и замер</h3><div class="sub">всего по МӨЦ-1+2+3 (ЦДН-1, ЦДН-2, ЦДН-3)</div>${chart({labels,tl,series:[{n:'Кориолис',c:C.fact,v:lqW('ИТОГО','kor',m,day),t:'area'},{n:'Без регенерации',c:C.blue,v:lqW('ИТОГО','noreg',m,day)},{n:'По замеру',c:C.plan,v:lqW('ИТОГО','zam',m,day)}],h:230,xt:10})}</div>`;
   // по ЦДН
   const rows=[]; LIQ_CDN.forEach(([c,gz])=>{ rows.push([c,1]); gz.forEach(g=>rows.push([g,0])); });
-  h+=`<div class="card"><h3>По ЦДН и ГЗУ на ${day} ${MG[m-1]}</h3><div class="sub">м³/сут</div><div class="tw"><table><thead><tr><th>Объект</th><th>Кориолис</th><th>Замер</th><th>Обв., %</th><th>Δ сут.</th></tr></thead><tbody>`+
+  h+=`<div class="card"><h3>По ЦДН и ГЗУ на ${day} ${MG[mvM(m)-1]}</h3><div class="sub">м³/сут</div><div class="tw"><table><thead><tr><th>Объект</th><th>Кориолис</th><th>Замер</th><th>Обв., %</th><th>Δ сут.</th></tr></thead><tbody>`+
    rows.map(([n,isC])=>{ const k=lqLast(n,'kor',m,day), z=lqLast(n,'zam',m,day), w=lqLast(n,'wc',m,day), pk=lqAt(n,'kor',m,k.i-1);
      const g=k.v-z.v, p=pct(g,k.v), hot=Math.abs(p)>25, d=pk!=null?k.v-pk:null;
      return `<tr ${isC?'style="background:var(--s1);font-weight:800"':''}><td class="nm" style="${isC?'':'padding-left:18px;font-weight:600'}">${n}</td><td class="num">${fmt(k.v)}</td><td class="num">${fmt(z.v)}</td><td class="num">${fmt(w.v,1)}</td><td class="num ${d<-0.01*k.v?'bad':''}">${d==null?'—':sgn(d)}</td></tr>`; }).join('')+`</tbody></table></div></div>`;
   // графики по ЦДН
-  h+=`<div class="card"><h3>Qж Кориолис по ЦДН</h3>${chart({labels,tl,series:LIQ_CDN.map(([c])=>({n:c,c:CDNC[c],v:lq(c,'kor',m)})),h:210,xt:10})}</div>
-  <div class="card"><h3>Обводнённость по ЦДН, %</h3>${chart({labels,tl,series:LIQ_CDN.map(([c])=>({n:c,c:CDNC[c],v:lq(c,'wc',m),d:1})).concat([{n:'Всего',c:C.grey,dash:1,v:lq('ИТОГО','wc',m),d:1}]),h:200,xt:10,yf:v=>fmt(v,0)})}</div>`;
+  h+=`<div class="card"><h3>Qж Кориолис по ЦДН</h3>${chart({labels,tl,series:LIQ_CDN.map(([c])=>({n:c,c:CDNC[c],v:lqW(c,'kor',m,day)})),h:210,xt:10})}</div>
+  <div class="card"><h3>Обводнённость по ЦДН, %</h3>${chart({labels,tl,series:LIQ_CDN.map(([c])=>({n:c,c:CDNC[c],v:lqW(c,'wc',m,day),d:1})).concat([{n:'Всего',c:C.grey,dash:1,v:lqW('ИТОГО','wc',m,day),d:1}]),h:200,xt:10,yf:v=>fmt(v,0)})}</div>`;
   // по месяцам
-  const ms=Array.from({length:M},(_,j)=>j+1), avgM=(k,s='ИТОГО')=>ms.map(j=>{const a=lq(s,k,j).filter(x=>x!=null);return a.length?sum(a)/a.length:null});
-  h+=`<div class="card"><h3>Средняя Qж по месяцам</h3>${chart({labels:ms.map(j=>MS[j-1]),series:[{n:'Кориолис',c:C.fact,t:'bar',v:avgM('kor')},{n:'Замер',c:C.plan,t:'bar',v:avgM('zam')}],h:200,min:60000})}</div>`;
+  const ms=[...(PY[D.meta.year-1]?Array.from({length:12},(_,j)=>j-11):[]),...Array.from({length:M},(_,j)=>j+1)], avgM=(k,s='ИТОГО')=>ms.map(j=>{const a=lq(s,k,j).filter(x=>x!=null);return a.length?sum(a)/a.length:null});
+  h+=`<div class="card"><h3>Средняя Qж по месяцам</h3>${chart({labels:ms.map(j=>MS[mvM(j)-1]+(j<1?' '+svYY(j):'')),series:[{n:'Кориолис',c:C.fact,t:'bar',v:avgM('kor')},{n:'Замер',c:C.plan,t:'bar',v:avgM('zam')}],h:200,min:60000})}</div>`;
   // выводы
   const rec=[]; const kl=lq('ИТОГО','kor',m), gi=kor.i;
   if(gi>0&&kl[gi-1]){ const dd=(kl[gi]-kl[gi-1])/kl[gi-1]*100; if(Math.abs(dd)>=1.5) rec.push(`<b>Qж ${dd<0?'упала':'выросла'} за сутки на ${fmt(Math.abs(dd),1)}%</b> (${sgn(kl[gi]-kl[gi-1])} м³). ${dd<0?'Проверить остановки скважин, простои на ПРС и работу ЦДН, давшего основное снижение (см. колонку «Δ сут.»).':'Проверить, не связан ли рост с запуском скважин из ремонта.'}`); }
@@ -2075,7 +2082,7 @@ function ppdNodes(){ const M=curM(), out=[]; const R=D.inj[M]||[]; let zone='';
     const nm=parts[parts.length-1]; if(!/замерная по скв|по замеру скв|замерная по скв/i.test(nm)||/^Всего|ВВГ\+1-8|9-27\s*ПТВ|в\.т\.ч/i.test(nm)) continue;
     const mk=/^в работе/i.test(R[k+1]?.l||'');
     // ряд по дням с начала года
-    const ser=[]; for(let m=1;m<=M;m++){ const rr=(D.inj[m]||[]).find(x=>x.l===R[k].l); (rr?rr.v:Array(new Date(D.meta.year,m,0).getDate()).fill(null)).forEach((v,d)=>ser.push({m,d:d+1,v:m===M&&d+1>D.meta.day?null:v})); }
+    const ser=[], LM=[]; if(PY[D.meta.year-1]) for(let m=-11;m<=0;m++) LM.push(m); for(let m=1;m<=M;m++) LM.push(m); LM.forEach(m=>{ const X=mvX(m), mm=mvM(m); if(!X) return; const rr=((X.inj||{})[mm]||[]).find(x=>x.l===R[k].l); (rr?rr.v:Array(new Date(mvY(m),mm,0).getDate()).fill(null)).forEach((v,d)=>ser.push({m:mm,y:mvY(m),d:d+1,v:m===M&&d+1>D.meta.day?null:v})); });
     const name=nm.replace(/\s*\(\s*(замерная по скв\.?|по замеру скв\.?)\s*\)\s*/i,' ').replace(/\s+(?:CPC|DNS)[\w\-+А-Яа-я.]*$/,'').replace(/\s+/g,' ').trim();
     out.push({z:zone,t:name,v:R[k].v,w:mk?R[k+1].v:null,s:mk&&/^в простое/i.test(R[k+2]?.l||'')?R[k+2].v:null,ser,grp:/^ЦППН/i.test(name)?'ЦППН-БКНС':/^ДНС/i.test(name)?'ДНС-БКНС':''}); }
   return out; }
@@ -2094,7 +2101,7 @@ function ppdCats(i){ const N=ppdNodes(); if(!N.length) return '';
   const N30=30, dys=SN[0].ser.slice(-N30);
   const head=`<div class="hm hh"><span style="flex-basis:116px"></span><div class="cells">${dys.map(x=>`<i class="dh" style="font-size:8px">${x.d}</i>`).join('')}</div><span></span></div>`;
   const hcl=(v,ref)=>{ if(v==null||v===0) return 'h0'; if(!ref) return 'h3'; const r=v/ref; return r>=.95?'h3':r>=.85?'h2':'h1'; };
-  const cal=CATS.map(([z,t])=>{ const L=SN.filter(x=>x.z===z); return L.length?`<div class="hk">${t}</div>`+L.map(x=>{ const a=x.ser.slice(-N30), ref=medianOf(a.map(y=>y.v)); return `<div class="hm" data-ref="${ref!=null?ref:''}"><span class="hl" style="flex-basis:116px;font-size:10.5px">${esc((x.grp?x.grp.replace('-БКНС','')+' · ':'')+x.t.replace(/^(ЦППН|ДНС)-?\s*БКНС\s*-?\d*\s*(на\s+)?/i,''))}</span><div class="cells">${a.map(y=>`<i class="${hcl(y.v,ref)}" data-v="${y.v==null?'':y.v}" data-dt="${D.meta.year}-${String(y.m).padStart(2,'0')}-${String(y.d).padStart(2,'0')}"></i>`).join('')}</div><span class="hp num" style="flex-basis:44px">${fmt(a[a.length-1].v,0)}</span></div>`; }).join(''):''; }).join('');
+  const cal=CATS.map(([z,t])=>{ const L=SN.filter(x=>x.z===z); return L.length?`<div class="hk">${t}</div>`+L.map(x=>{ const a=x.ser.slice(-N30), ref=medianOf(a.map(y=>y.v)); return `<div class="hm" data-ref="${ref!=null?ref:''}"><span class="hl" style="flex-basis:116px;font-size:10.5px">${esc((x.grp?x.grp.replace('-БКНС','')+' · ':'')+x.t.replace(/^(ЦППН|ДНС)-?\s*БКНС\s*-?\d*\s*(на\s+)?/i,''))}</span><div class="cells">${a.map(y=>`<i class="${hcl(y.v,ref)}" data-v="${y.v==null?'':y.v}" data-dt="${y.y||D.meta.year}-${String(y.m).padStart(2,'0')}-${String(y.d).padStart(2,'0')}"></i>`).join('')}</div><span class="hp num" style="flex-basis:44px">${fmt(a[a.length-1].v,0)}</span></div>`; }).join(''):''; }).join('');
   return `<div class="sec">Закачка воды по категориям</div>
   <div class="card" style="margin-top:8px"><div class="sub">по замеру скважин, м³/сут на ${i+1} ${MG[curM()-1]}. Выделены узлы, где закачка просела на 5% и более к среднему за неделю.</div>
    ${drop.length?drop.slice(0,5).map(x=>`<div class="al w"><div class="ic">▲</div><div><b>${esc(x.t)}</b> — ${fmt(x.q,0)} м³, <b class="bad">${sgn(x.d7,0)}</b> (${sgn(x.p7,1)}%) к среднему за 7 суток${x.s>0?`; в простое ${at(x.s,i)} скв.`:''}</div></div>`).join(''):'<div class="al g"><div class="ic">✓</div><div>Заметных падений закачки по узлам нет.</div></div>'}
@@ -2108,7 +2115,7 @@ function secInjCard(){ loadSec(); if(!SE||SE.none||!SE.secs) return ''; const pe
 
 /* ======================= ВОДА ЦТВС (файл «Отчёт по воде, ЦТВС») ======================= */
 let CT=null,CTP=null;
-function loadCT(){ if(CT||CTP) return; CTP=fetch('data/ctvs.json?'+Date.now()).then(r=>{ if(!r.ok) throw 0; return r.json(); }).then(j=>{ CT=j; adaptCT(); if(S.tab==='water') render(); }).catch(()=>{ CT={none:1}; }); }
+function loadCT(){ if(CT||CTP) return; CTP=fetch('data/ctvs.json?'+Date.now()).then(r=>{ if(!r.ok) throw 0; return r.json(); }).then(j=>fetch('data/archive/ctvs-'+((j.year||D.meta.year)-1)+'.json?'+D.meta.date).then(r=>r.ok?r.json():null).catch(()=>null).then(pj=>{ CT=j; if(pj&&pj.months) CT.prev=pj; adaptCT(); if(S.tab==='water') render(); })).catch(()=>{ CT={none:1}; }); }
 function adaptCT(){ const mk=(name)=>({name,unit:'м³',daily:{},dayPlan:{},monthPlan:{},noPlan:1}), A=mk('Водопотребление ЦТВС, всего'), B=mk('Подача воды ЦТВС');
   const tr=a=>{ a=a.slice(); while(a.length&&!a[a.length-1]) a.pop(); return a.map(v=>v==null?0:v); };
   Object.keys(CT.months).forEach(m=>{ const mo=CT.months[m], t=mo.cons.find(c=>c.k==='tot'); if(t) A.daily[+m]=tr(t.v); if(mo.ctvs) B.daily[+m]=tr(mo.ctvs); });
@@ -2126,11 +2133,11 @@ function vCtvs(){ loadCT(); if(!CT) return '<div class="card"><div class="sub">�
   const rows=mo.cons.filter(c=>c.k!=='tot');
   const rowTr=c=>{ const v=val(c,di), p=di>0?val(c,di-1):null, a=avg(c), isS=c.k==='sum', dev=a?(v-a)/a*100:null; return `<tr class="${isS?'tot':''}"><td class="nm" style="white-space:normal">${esc(c.n.replace(/:$/,''))}${!isS&&c.resp&&c.resp!=='-'?`<small class="mut" style="display:block;font-weight:500">${esc(c.resp)}</small>`:''}</td><td class="num"><b>${fmt(v)}</b>${p!=null?dTd(v-p,0,true):''}</td><td class="num">${fmt(a,0)}${dev!=null&&Math.abs(dev)>=15&&!isS?`<small class="${dev>0?'bad':'good'}" style="display:block">${sgn(dev,0)}%</small>`:''}</td><td class="num">${fmt(sum(c.v.slice(0,di+1).map(x=>x||0)))}</td></tr>`; };
   // календарь 30 суток по потребителям (из месяцев подряд)
-  const flat=c=>{ const out=[]; ms.forEach(mm=>{ const cc=CT.months[mm].cons.find(x=>x.n===c.n); const nn=CT.months[mm].cons.find(x=>x.k==='tot').v; let k=nn.length; while(k>0&&!nn[k-1]) k--; (cc?cc.v:[]).slice(0,k).forEach((v,d)=>out.push({mm,d:d+1,v})); }); return out; };
+  const flat=c=>{ const out=[]; const add=(C,y)=>Object.keys(C.months).map(Number).sort((a,b)=>a-b).forEach(mm=>{ const MO=C.months[mm], cc=MO.cons.find(x=>x.n===c.n), tt=MO.cons.find(x=>x.k==='tot'); if(!tt) return; const nn=tt.v; let k=nn.length; while(k>0&&!nn[k-1]) k--; (cc?cc.v:[]).slice(0,k).forEach((v,d)=>out.push({mm,y,d:d+1,v})); }); if(CT.prev&&CT.prev.months) add(CT.prev,CT.prev.year); add(CT,CT.year); return out; };
   const crow=rows.filter(c=>!/ИТОГО/i.test(c.n)).map(c=>({c,f:flat(c).slice(-30)})), tf=flat(tot).slice(-30);
   const hh=`<div class="hm hh"><span style="flex-basis:110px"></span><div class="cells">${tf.map(x=>`<i class="dh d2">${x.d}</i>`).join('')}</div><span></span></div>`;
   const hcl=(v,ref)=>{ if(v==null) return 'h0'; if(!ref) return 'h3'; const r=v/ref; return r<=1.1&&r>=.9?'h3':r<=1.25&&r>=.75?'h2':'h1'; };
-  const cal=crow.map(({c,f})=>{ const ref=medianOf(f.map(x=>x.v)); return `<div class="hm" data-ref="${ref!=null?ref:''}"><span class="hl" style="flex-basis:110px;font-size:10.5px">${esc(c.n.replace(/\s*,.*$/,'').slice(0,22))}</span><div class="cells">${f.map(x=>`<i class="${hcl(x.v,ref)}" data-v="${x.v==null?'':x.v}" data-dt="${Y}-${String(x.mm).padStart(2,'0')}-${String(x.d).padStart(2,'0')}"></i>`).join('')}</div><span class="hp num" style="flex-basis:40px">${fmt(f.length?f[f.length-1].v:null,0)}</span></div>`; }).join('');
+  const cal=crow.map(({c,f})=>{ const ref=medianOf(f.map(x=>x.v)); return `<div class="hm" data-ref="${ref!=null?ref:''}"><span class="hl" style="flex-basis:110px;font-size:10.5px">${esc(c.n.replace(/\s*,.*$/,'').slice(0,22))}</span><div class="cells">${f.map(x=>`<i class="${hcl(x.v,ref)}" data-v="${x.v==null?'':x.v}" data-dt="${x.y||Y}-${String(x.mm).padStart(2,'0')}-${String(x.d).padStart(2,'0')}"></i>`).join('')}</div><span class="hp num" style="flex-basis:40px">${fmt(f.length?f[f.length-1].v:null,0)}</span></div>`; }).join('');
   const lbl=Array.from({length:n},(_,k)=>k+1);
   const ctvs=mo.ctvs?mo.ctvs.slice(0,n).map(v=>v==null?null:v):null;
   const msumm=ms.map(mm=>{ const c=CT.months[mm], t=c.cons.find(x=>x.k==='tot'), g=x=>{ const r=c.cons.find(y=>x.test(y.n)&&y.k==='sum'); return r?sum(r.v.filter(v=>v!=null)):0; }; const nn=t.v.filter(v=>v!=null).length; return {mm,nn,all:sum(t.v.filter(v=>v!=null)),pos:g(/поселок/i),prom:g(/промысел/i),kol:g(/коллектор/i),ct:c.ctvs?sum(c.ctvs.filter(v=>v!=null)):null}; });
@@ -2201,8 +2208,8 @@ document.addEventListener('click',e=>{ const a=e.target.closest('[data-gmx]'); i
 const segH=(id,cur,items)=>`<div class="seg" style="margin:0 0 10px">${items.map(([k,t])=>`<button data-${id}="${k}" class="${cur===k?'on':''}">${t}</button>`).join('')}</div>`;
 /* ======================= СВОД: ВОДА (приём → расход) ======================= */
 const gtk=v=>v==null||isNaN(v)?'—':fmt(v,0);
-function balRow(src,re,m){ const R=(D[src]||{})[m]||[]; return R.find(r=>re.test(cleanL(r.l)))||null; }
-function balSer(src,re,n){ const out=[]; const M=curM(); for(let m=1;m<=M;m++){ const r=balRow(src,re,m); const len=((D.volgaBal||{})[m]||[{v:[]}])[0].v.length; (r?r.v:[]).forEach((v,d)=>out.push({m,d:d+1,v})); } return out.slice(-n); }
+function balRow(src,re,m){ const X=mvX(m); const R=X?((X[src]||{})[mvM(m)]||[]):[]; return R.find(r=>re.test(cleanL(r.l)))||null; }
+function balSer(src,re,n){ const out=[], M=curM(), LM=[]; if(PY[D.meta.year-1]) for(let m=-11;m<=0;m++) LM.push(m); for(let m=1;m<=M;m++) LM.push(m); LM.forEach(m=>{ const r=balRow(src,re,m); (r?r.v:[]).forEach((v,d)=>out.push({m:mvM(m),y:mvY(m),d:d+1,v})); }); return out.slice(-n); }
 function vWaterSvod(){ const M=curM(), VB=(D.volgaBal||{})[M]||[], OB=(D.ozpvBal||{})[M]||[]; if(!VB.length) return '<div class="empty">Нет данных баланса воды.</div>';
   const len=(VB[0].v||[]).length, i=Math.max(0,Math.min(S.day,len)-1);
   const g=(re,src='volgaBal',j=0)=>{ const r=balRow(src,re,M); return r?at(r.v,i-j):null; };
@@ -2219,7 +2226,7 @@ function vWaterSvod(){ const M=curM(), VB=(D.volgaBal||{})[M]||[], OB=(D.ozpvBal
   const dys=cal[0].f, Y=D.meta.year||+D.meta.date.slice(0,4);
   const hcl=(v,ref)=>{ if(v==null||v===0) return 'h0'; if(!ref) return 'h3'; const r=v/ref; return r>=.92&&r<=1.08?'h3':r>=.8&&r<=1.2?'h2':'h1'; };
   const head=`<div class="hm hh"><span style="flex-basis:104px"></span><div class="cells">${dys.map(x=>`<i class="dh d2">${x.d}</i>`).join('')}</div><span></span></div>`;
-  const calH=cal.map(c=>`<div class="hm" data-ref="${c.ref!=null?c.ref:''}"><span class="hl" style="flex-basis:104px;font-size:10.5px">${c.nm}</span><div class="cells">${c.f.map(x=>`<i class="${hcl(x.v,c.ref)}" data-v="${x.v==null?'':x.v}" data-dt="${Y}-${String(x.m).padStart(2,'0')}-${String(x.d).padStart(2,'0')}"></i>`).join('')}</div><span class="hp num" style="flex-basis:44px">${fmt(c.f.length?c.f[c.f.length-1].v:null,0)}</span></div>`).join('');
+  const calH=cal.map(c=>`<div class="hm" data-ref="${c.ref!=null?c.ref:''}"><span class="hl" style="flex-basis:104px;font-size:10.5px">${c.nm}</span><div class="cells">${c.f.map(x=>`<i class="${hcl(x.v,c.ref)}" data-v="${x.v==null?'':x.v}" data-dt="${x.y||Y}-${String(x.m).padStart(2,'0')}-${String(x.d).padStart(2,'0')}"></i>`).join('')}</div><span class="hp num" style="flex-basis:44px">${fmt(c.f.length?c.f[c.f.length-1].v:null,0)}</span></div>`).join('');
   const bar=(r)=>`<div ${r.key==='ctvs'?'data-wt="ct" style="cursor:pointer"':''}>${hbars([{t:r.nm+(r.key==='ctvs'?' ›':''),s:`${fmt(r.v/out*100,0)}% расхода${r.key==='cppn'&&desal?` · из них обессоливание ${fmt(desal)}`:''}`,v:r.v||0,vs:' м³',c:r.c}])}${r.p!=null&&r.v!=null?`<div class="sub" style="margin:-4px 0 6px;text-align:right"><span class="${dcl(r.v-r.p,0,true)}">${sgn(r.v-r.p,0)} к вчера</span></div>`:''}</div>`;
   const wShort=['Парогенераторы','ЦППН','Посёлок ЦТВС','Стояк для АЦН','Регенерация котлов','Прочее'], wCol=[C.fact,C.blue,C.teal,C.violet,C.plan,C.grey];
   const wFlow=`<div class="card" style="margin-top:8px"><h3>Откуда вода и куда уходит</h3><div class="sub">м³ за сутки: приём слева, расход справа. Линии толще там, где воды больше</div>${flowSvg({L:[{t:'Опреснённая вода (ОЗПВ)',v:inO,c:C.teal},{t:'Волжская вода (ТОО «МВ»)',v:inV,c:C.blue}],hub:{t:'Вода',v:inAll},R:rows.map((r,k)=>({t:wShort[k],v:r.v,c:wCol[k]})).filter(n=>n.v),u:'м³'})}</div>${waterFlows(M,i)}`;
@@ -2356,7 +2363,8 @@ function uiSave(){ try{ localStorage.setItem(UIK,JSON.stringify(UI)); }catch(_){
 document.addEventListener('click',e=>{ const b=e.target.closest('[data-ui]'); if(b){ const [k,v]=b.dataset.ui.split('|'); UI[k]=v; uiSave(); uiApply(); return; }
   if(e.target.closest('#stBtn')){ $('#stP').classList.toggle('on'); uiApply(); return; } if(!e.target.closest('#stP')) $('#stP')&&$('#stP').classList.remove('on'); });
 uiApply();
-async function loadPY(){ const Y=D.meta.year; for(const y of [Y-1,Y-2]){ try{ const r=await fetch('data/archive/'+y+'.json?'+D.meta.date,{cache:'default'}); if(r.ok){ const j=await r.json(); if(j&&j.meta&&j.meta.year===y) PY[y]=j; } }catch(_){} } }
+async function loadPY(){ const Y=D.meta.year; for(const y of [Y-1,Y-2]){ try{ const r=await fetch('data/archive/'+y+'.json?'+D.meta.date,{cache:'default'}); if(r.ok){ const j=await r.json(); if(j&&j.meta&&j.meta.year===y){ adaptPY(j); PY[y]=j; } } }catch(_){} } }
+function adaptPY(j){ const D0=D; try{ D=j; try{ adaptUnits(); }catch(_){} try{ adaptGas(); }catch(_){} try{ adaptInj(); }catch(_){} }finally{ D=D0; } }
 async function boot(){
   try{ let r,err; for(let k=0;k<3;k++){ try{ r=await fetch('data.json?'+Date.now(),{cache:'no-store'}); if(!r.ok) throw new Error('HTTP '+r.status); D=await r.json(); err=null; break; }catch(e){ err=e; await new Promise(z=>setTimeout(z,900*(k+1))); } } if(err) throw err; adaptUnits(); adaptGas(); adaptInj(); await loadPY(); }catch(e){ document.body.innerHTML='<div class="empty" style="padding:40px 20px;text-align:center"><div style="font-size:17px;font-weight:700;margin-bottom:8px">Не удалось загрузить данные</div><div style="margin-bottom:16px;opacity:.7">Проверьте интернет и повторите. ('+String(e&&e.message||e).slice(0,80)+')</div><button class="cp on" style="padding:12px 24px" onclick="location.reload()">Повторить</button></div>'; return; }
   const dd=D.meta.day; S.day=dd;
