@@ -1513,7 +1513,10 @@ function vWells0(){
   return h; }
 
 /* ======================= СКВАЖИНЫ → СВОД (таблица «Динамика простоя» по месяцам) ======================= */
-const svMon=m=>D.meta.months[m-1], svSh=m=>svMon(m).slice(0,3).toLowerCase(), svGen=m=>MG[m-1];
+/* виртуальный месяц mv: 1..12 — месяцы текущего года, 0..-11 — декабрь..январь прошлого года (из архива data/archive/<год>.json) */
+let PY={};
+const mvY=mv=>D.meta.year+Math.floor((mv-1)/12), mvM=mv=>(((mv-1)%12)+12)%12+1, mvX=mv=>{ const y=mvY(mv); return y===D.meta.year?D:(PY[y]||null); };
+const svMon=m=>D.meta.months[mvM(m)-1], svSh=m=>svMon(m).slice(0,3).toLowerCase(), svGen=m=>MG[mvM(m)-1], svYY=m=>String(mvY(m)).slice(2);
 S.ws='s'; S.svt='m'; S.svp='12'; S.svk='oil'; S.svm='m'; S.svb=10;
 const SV25={m:['сен 25','окт 25','ноя 25','дек 25'],oil:[5793,5699,5738,5625],liq:[75870,76155,76415,76799],wc:[92.36,92.52,92.49,92.68],work:[2873,2887,2893,2865],prs:[18,17,18,19],prsL:[39,38,41,47],oprs:[51,27,21,31],oprsL:[55,36,30,42],crews:[24,25,25,25],sn:[995,814,975,1140]};
 const SV_CREWS26=[25,24,24,23,24,24,24,24,24,24,24];   // янв–ноя 2026 из «Книги 1»; декабрь копится по ежедневным рапортам № 9
@@ -1562,37 +1565,37 @@ function svWS(k,y,m,mode){ if(!WS||!WS.daily||!WS.daily.obj||!WS.daily.obj['Об
   if(mode==='day') return lastv;
   if(!dl.d[first].endsWith('-01')) return null;
   return vals.reduce((a,b)=>a+b,0)/vals.length; }
-function svWSdaily(k,m){ const dl=WS&&WS.daily; if(!dl||!dl.obj||!dl.obj['Общий']) return null; const A=dl.obj['Общий'], ix=WSK.indexOf(k), pre=D.meta.year+'-'+String(m).padStart(2,'0'), out=Array(svDim(m)).fill(null);
+function svWSdaily(k,m){ const dl=WS&&WS.daily; if(!dl||!dl.obj||!dl.obj['Общий']) return null; const A=dl.obj['Общий'], ix=WSK.indexOf(k), pre=mvY(m)+'-'+String(mvM(m)).padStart(2,'0'), out=Array(svDim(m)).fill(null);
   dl.d.forEach((d,i)=>{ if(d.startsWith(pre)){ const v=A[i]&&A[i][ix]; if(svNum(v)) out[+d.slice(8,10)-1]=v; } }); return out; }
-const svIP=(m,l,f)=>{ const x=((D.idleProd||{})[m]||[]).find(a=>a.l===l); return x?x[f]:null; };
-function svDaily(k,m){ if(WSK.includes(k)) return svWSdaily(k,m); const F=(D.fundProd||{})[m]||{}, L=((D.liq||{})[m]||{})['ИТОГО']||{};
+const svIP=(m,l,f)=>{ const X=mvX(m); if(!X) return null; const x=((X.idleProd||{})[mvM(m)]||[]).find(a=>a.l===l); return x?x[f]:null; };
+function svDaily(k,m){ if(WSK.includes(k)) return svWSdaily(k,m); const X=mvX(m); if(!X) return null; const mm=mvM(m), F=(X.fundProd||{})[mm]||{}, L=((X.liq||{})[mm]||{})['ИТОГО']||{};
   switch(k){
-   case 'steam': return ((D.series.steam||{}).daily||{})[m];
-   case 'injC': case 'injV': { const re=k==='injC'?/^Всего законтурная закачка \(по замеру/:/^Всего внутриконтурная закачка \(по замеру/; const r=((D.inj||{})[m]||[]).find(x=>re.test(x.l)); return r?r.v:undefined; }
-   case 'assoc': return ((D.gas||{})[m]||{}).in_assoc;
-   case 'oil': return ((D.series.oil.daily)||{})[m]; case 'liq': return L.noreg; case 'kor': return L.kor; case 'work': return F.working;
+   case 'steam': return ((X.series.steam||{}).daily||{})[mm];
+   case 'injC': case 'injV': { const re=k==='injC'?/^Всего законтурная закачка \(по замеру/:/^Всего внутриконтурная закачка \(по замеру/; const r=((X.inj||{})[mm]||[]).find(x=>re.test(x.l)); return r?r.v:undefined; }
+   case 'assoc': return ((X.gas||{})[mm]||{}).in_assoc;
+   case 'oil': return ((X.series.oil.daily)||{})[mm]; case 'liq': return L.noreg; case 'kor': return L.kor; case 'work': return F.working;
    case 'prs': return svIP(m,'в ПРС','w'); case 'prsL': return svIP(m,'в ПРС','q'); case 'oprs': return svIP(m,'Ожидание ПРС','w'); case 'oprsL': return svIP(m,'Ожидание ПРС','q');
    case 'idle': return F.idle; case 'idleL': return F.idleLiquid; case 'idleO': return F.idleOil;
    case 'tx': return F.idleTx; case 'txL': return F.idleTxLiq; case 'txO': return F.idleTxOil; case 'tg': return F.idleTg; case 'tgL': return F.idleTgLiq; case 'tgO': return F.idleTgOil;
-   case 'sn': return ((D.snizh||{})[m]||{}).n; case 'snL': return ((D.snizh||{})[m]||{}).q; case 'snO': return ((D.snizh||{})[m]||{}).o; case 'crews': { const y=D.meta.year, n=new Date(y,m,0).getDate(), c=D.crews||{}; return Array.from({length:n},(_,i)=>c[y+'-'+String(m).padStart(2,'0')+'-'+String(i+1).padStart(2,'0')]); } }
+   case 'sn': return ((X.snizh||{})[mm]||{}).n; case 'snL': return ((X.snizh||{})[mm]||{}).q; case 'snO': return ((X.snizh||{})[mm]||{}).o; case 'crews': { const y=mvY(m), n=svDim(m), c=Object.assign({},X.crews||{},D.crews||{}); return Array.from({length:n},(_,i)=>c[y+'-'+String(mm).padStart(2,'0')+'-'+String(i+1).padStart(2,'0')]); } }
   return null; }
-const svDim=m=>new Date(D.meta.year,m,0).getDate();
+const svDim=m=>new Date(mvY(m),mvM(m),0).getDate();
 const svNum=x=>typeof x==='number'&&!isNaN(x);
 function svWin(k,m){ const a=svDaily(k,m); if(!a) return []; const n=m<D.meta.month?svDim(m):D.meta.day; return a.slice(0,n); }
-function svAvg(k,m){ if(WSK.includes(k)) return svWS(k,D.meta.year,m,'avg'); if(k==='crews'){ const a=svDaily('crews',m).filter(v=>v>0); if(a.length) return a.reduce((x,y)=>x+y,0)/a.length; if(m<D.meta.month) return SV_CREWS26[m-1]!=null?SV_CREWS26[m-1]:null; }
+function svAvg(k,m){ if(WSK.includes(k)) return svWS(k,mvY(m),mvM(m),'avg'); if(k==='crews'){ const a=(svDaily('crews',m)||[]).filter(v=>v>0); if(a.length) return a.reduce((x,y)=>x+y,0)/a.length; if(m<D.meta.month&&mvY(m)===2026) return SV_CREWS26[mvM(m)-1]!=null?SV_CREWS26[mvM(m)-1]:null; }
   if(k==='wc'){ const o=svAvg('oil',m), r=svAvg('kor',m); return o!=null&&r?(r-o)/r*100:null; }
   const a=svWin(k,m).filter(x=>svNum(x)&&x>0); return a.length?a.reduce((s,x)=>s+x,0)/a.length:null; }
-function svDay(k,m){ if(WSK.includes(k)) return svWS(k,D.meta.year,m,'day'); if(k==='wc'){ const o=svDay('oil',m), r=svDay('kor',m); return o!=null&&r?(r-o)/r*100:null; }
+function svDay(k,m){ if(WSK.includes(k)) return svWS(k,mvY(m),mvM(m),'day'); if(k==='wc'){ const o=svDay('oil',m), r=svDay('kor',m); return o!=null&&r?(r-o)/r*100:null; }
   const a=svDaily(k,m); if(!a) return null; for(let i=Math.min(D.meta.day,a.length)-1;i>=0;i--) if(svNum(a[i])&&a[i]>0) return a[i]; return null; }
-function svML(){ const y=D.meta.year, M=D.meta.month, L=[];
+function svML(){ const y=D.meta.year, M=D.meta.month, L=[], m0=PY[y-1]?-11:1;
   SV25.m.forEach((t,i)=>L.push({t,y25:i,kind:'h'}));
-  for(let m=1;m<M;m++) L.push({t:svSh(m)+' '+String(y).slice(2),m,kind:'m'});
-  L.push({t:svSh(M)+' '+String(y).slice(2),m:M,kind:'cur'}); return L; }
+  for(let m=m0;m<M;m++) L.push({t:svSh(m)+' '+svYY(m),m,kind:'m'});
+  L.push({t:svSh(M)+' '+svYY(M),m:M,kind:'cur'}); return L; }
 function svRange(L){ const n=L.length; let a=0,b=n-1; if(S.svp==='c'){ a=Math.max(0,Math.min(n-1,S.sva==null?0:S.sva)); b=Math.max(0,Math.min(n-1,S.svz==null?n-1:S.svz)); if(a>b){ const t=a; a=b; b=t; } } else if(S.svp!=='all') a=Math.max(0,n-(+S.svp)); return [a,b]; }
 function svCols(){ const L=svML(), r=svRange(L), out=[], M=D.meta.month;
-  L.slice(r[0],r[1]+1).forEach(c=>{ if(c.kind==='cur'){ out.push({t:'дек',m:M,kind:'avg'}); out.push({t:'день',m:M,kind:'day'}); } else out.push(c); });
+  L.slice(r[0],r[1]+1).forEach(c=>{ if(c.kind==='cur'){ out.push({t:svSh(M),m:M,kind:'avg'}); out.push({t:'день',m:M,kind:'day'}); } else out.push(c); });
   return out; }
-function svVal(r,c){ if(c.kind==='h'){ if(r.ws) return svWS(r.k,D.meta.year-1,9+c.y25,'avg'); if(!r.k25) return null; const a=SV25[r.k25]; return a?a[c.y25]:null; }
+function svVal(r,c){ if(c.kind==='h'){ if(r.ws) return svWS(r.k,2025,9+c.y25,'avg'); if(!r.k25) return null; const a=SV25[r.k25]; return a?a[c.y25]:null; }
   if(c.kind==='dd'){ if(r.k==='wc'){ const o=svDaily('oil',c.m), q=svDaily('kor',c.m), a=o&&o[c.d-1], b=q&&q[c.d-1]; return svNum(a)&&svNum(b)&&a>0&&b>0?(b-a)/b*100:null; } const a=svDaily(r.k,c.m), x=a&&a[c.d-1]; return svNum(x)&&x>0?x:null; }
   if(c.kind==='avg2') return svAvg(r.k,c.m);
   if(c.kind==='day') return svDay(r.k,c.m);
@@ -1602,16 +1605,16 @@ const svDev=(r,cur,base)=>{ if(cur==null||base==null) return null; return r.loss
 const svCls=(r,v)=>{ if(v==null||Math.abs(v)<Math.pow(10,-r.d)/2) return ''; if(r.loss) return v>0?'good':'bad'; if(r.dir===1) return v>0?'good':'bad'; if(r.dir===-1) return v>0?'bad':'good'; return ''; };
 function vWellsSvod(){
   if(!WS&&!WSLOAD) loadWS();
-  const M=D.meta.month, dayMode=S.svt==='d', dm=Math.min(S.svdm||M,M), WD=['вс','пн','вт','ср','чт','пт','сб'];
-  let cols=svCols(); if(dayMode){ const nd=dm<M?svDim(dm):D.meta.day; cols=Array.from({length:nd},(_,i)=>({kind:'dd',m:dm,d:i+1,wd:new Date(D.meta.year,dm-1,i+1).getDay()})).concat([{kind:'avg2',m:dm}]); }
-  const baseCol=S.svb?{kind:'m',m:Math.min(S.svb,M-1)}:null;
+  const M=D.meta.month, dayMode=S.svt==='d', dm=S.svdm==null?M:Math.min(S.svdm,M), WD=['вс','пн','вт','ср','чт','пт','сб'];
+  let cols=svCols(); if(dayMode){ const nd=dm<M?svDim(dm):D.meta.day; cols=Array.from({length:nd},(_,i)=>({kind:'dd',m:dm,d:i+1,wd:new Date(mvY(dm),mvM(dm)-1,i+1).getDay()})).concat([{kind:'avg2',m:dm}]); }
+  const baseCol=S.svb!=null?{kind:'m',m:Math.min(S.svb,M-1)}:null;
   const rows=SVR.filter(r=>r.k), bs=baseCol?baseCol.m:null;
   const dayC={kind:'day',m:M}, avgC={kind:'avg',m:M};
   const v=(r,c)=>svVal(r,c);
   const dd=D.meta.day, dtxt=`${dd} ${svGen(M)}`;
   // плитки: где падение
   const R=k=>SVR.find(r=>r.k===k);
-  const prev=M>1?{kind:'m',m:M-1}:null;
+  const prev=(M>1||PY[D.meta.year-1])?{kind:'m',m:M-1}:null;
   const tile=(k,nm)=>{ const r=R(k), x=v(r,dayC), p=prev?v(r,prev):null, d=svDev(r,x,p), cl=svCls(r,d);
     return `<div class="kc"><div class="nm"><span>${nm}</span></div><div class="big num">${svFmt(x,r)}<small>${r.u}</small></div><div class="pl">${prev&&p!=null?`<span class="chip ${cl}">${d==null?'':sgn(d,r.d)}</span> к среднему за ${svMon(prev.m).toLowerCase()}`:''}</div></div>`; };
   const tiles=`<div class="grid g4">${tile('oil','Нефть, '+dtxt)}${tile('liq','Жидкость')}${tile('work','Работающий фонд')}${tile('idle','Всего в простое')}</div>`;
@@ -1625,27 +1628,27 @@ function vWellsSvod(){
     say=`<div class="note" style="border-left:4px solid ${dO<-50?'#d1432f':dO>50?'#0f7a5a':'#c98a12'}"><b>Нефть ${dtxt}: ${sgn(dO,0)} т/сут</b> к среднему за ${prev?svMon(prev.m).toLowerCase():'прошлый месяц'}.${parts.length?' Что изменилось: '+parts.join('; ')+'.':''}</div>`; }
   // таблица
   const isD=c=>c.kind==='avg'||c.kind==='day'||c.kind==='avg2';
-  const th=cols.map(c=>`<th class="${isD(c)?'svd':c.kind==='dd'&&(c.wd===0||c.wd===6)?'svwe':''}" ${c.h?`title="${esc(c.h)}"`:''}>${c.kind==='dd'?`${c.d}<small>${WD[c.wd]}</small>`:c.kind==='avg2'?`среднее<small>${svGen(c.m)}</small>`:c.kind==='day'?`${dd}.${String(M).padStart(2,'0')}<small>за день</small>`:c.kind==='avg'?`дек<small>ср. 1–${dd}</small>`:c.t}</th>`).join('');
+  const th=cols.map(c=>`<th class="${isD(c)?'svd':c.kind==='dd'&&(c.wd===0||c.wd===6)?'svwe':''}" ${c.h?`title="${esc(c.h)}"`:''}>${c.kind==='dd'?`${c.d}<small>${WD[c.wd]}</small>`:c.kind==='avg2'?`среднее<small>${svGen(c.m)}</small>`:c.kind==='day'?`${dd}.${String(M).padStart(2,'0')}<small>за день</small>`:c.kind==='avg'?`${svSh(M)}<small>ср. 1–${dd}</small>`:c.t}</th>`).join('');
   const body=SVR.map(r=>{ if(r.sec) return `<tr class="svs"><td colspan="${cols.length+3}">${r.sec}</td></tr>`;
     const xa=dayMode?v(r,{kind:'avg2',m:dm}):v(r,avgC), b=baseCol?v(r,baseCol):null, d2=svDev(r,xa,b);
     const xsv=cols.map(c=>v(r,c)), hdir=r.loss?-1:(r.dir||0), href=S.hm==='1'?hmMed(xsv):null;
     return `<tr><td class="nm svf" title="${esc(r.t)}">${r.t} <small class="mut" style="display:block;font-weight:500">${r.u}</small></td>${cols.map((c,ci)=>{ const x=xsv[ci]; return `<td class="num ${href?hmCl(x,href,hdir):''} ${isD(c)?'svd':c.kind==='dd'&&(c.wd===0||c.wd===6)?'svwe':''}${c.kind==='h'?' mut':''}"${href?hmSt(x,xsv,hdir,href):''}>${svFmt(x,r,c.kind==='dd'&&Math.abs(x||0)>=1000)}</td>`; }).join('')}${baseCol?`<td class="num svd2 ${svCls(r,d2)}">${d2==null?'—':sgn(d2,r.d)}</td>`:''}</tr>`; }).join('');
-  const bchips=Array.from({length:M-1},(_,i)=>i+1).map(m=>`<button class="cp ${m===bs?'on':''}" data-svb="${m}">${svSh(m)}</button>`).join('')+`<button class="cp ${!S.svb?'on':''}" data-svb="0" style="margin-left:6px">Сбросить</button>`;
+  const yl=m=>svSh(m)+(mvY(m)!==D.meta.year?' '+svYY(m):''), bchips=svML().filter(c=>c.kind==='m').map(c=>c.m).map(m=>`<button class="cp ${m===bs?'on':''}" data-svb="${m}">${yl(m)}</button>`).join('')+`<button class="cp ${S.svb==null?'on':''}" data-svb="x" style="margin-left:6px">Сбросить</button>`;
   const L=svML(), rg=svRange(L), opt=(sel)=>L.map((c,i)=>`<option value="${i}" ${i===sel?'selected':''}>${c.kind==='cur'?svMon(c.m).toLowerCase()+' '+String(D.meta.year).slice(2):c.t}</option>`).join('');
   const pchips=[['3','3 мес.'],['6','6 мес.'],['9','9 мес.'],['12','12 мес.'],['all','Всё']].map(x=>`<button class="cp ${S.svp===x[0]?'on':''}" data-svp="${x[0]}">${x[1]}</button>`).join('');
   // график
   const sel=rows.find(r=>r.k===S.svk)||rows[0], dtl=S.svm==='d';
   const chips=rows.map(r=>`<button class="cp ${r.k===sel.k?'on':''}" data-svk="${r.k}">${r.t.replace(' (парковая)','').replace(' (без регенерации)','').replace(' (ожидание ПРС)','').replace(' (факт)','')}${['idle','tx','tg'].includes(r.k)?'':''}</button>`).join('');
   let ch='';
-  if(!dtl){ const cs=(dayMode?svCols():cols).filter(c=>c.kind!=='day'), lab=cs.map(c=>c.kind==='avg'?'дек (ср.)':c.t), vals=cs.map(c=>v(sel,c)), dv=sel.d;
+  if(!dtl){ const cs=(dayMode?svCols():cols).filter(c=>c.kind!=='day'), lab=cs.map(c=>c.kind==='avg'?svSh(M)+' (ср.)':c.t), vals=cs.map(c=>v(sel,c)), dv=sel.d;
     ch=chart({labels:lab,tl:i=>lab[i],series:[{n:sel.t,c:C.blue,v:vals,t:'area',d:dv}],h:220,xt:9,pl:52,zero:false}); }
-  else { const cm=dayMode?dm:M, cur=svWin(sel.k,cm), pm=cm>1?svDaily(sel.k,cm-1):null, n=Math.max(cur.length,28), lab=Array.from({length:n},(_,i)=>String(i+1));
+  else { const cm=dayMode?dm:M, cur=svWin(sel.k,cm), pm=svDaily(sel.k,cm-1), n=Math.max(cur.length,28), lab=Array.from({length:n},(_,i)=>String(i+1));
     const mk=a=>lab.map((_,i)=>a&&svNum(a[i])&&(a[i]>0)?a[i]:null);
     if(sel.k==='wc'){ ch=`<div class="empty">Обводнённость по дням не считается — показаны месяцы.</div>`; }
-    else ch=chart({labels:lab,tl:i=>`${i+1} число`,series:[{n:svMon(cm),c:C.blue,v:mk(cur),t:'area',d:sel.d},{n:cm>1?svMon(cm-1):'',c:C.grey,v:mk(pm),t:'line',d:sel.d,dash:1}],h:220,xt:8,pl:52,zero:false}); }
+    else ch=chart({labels:lab,tl:i=>`${i+1} число`,series:[{n:svMon(cm),c:C.blue,v:mk(cur),t:'area',d:sel.d},{n:svMon(cm-1),c:C.grey,v:mk(pm),t:'line',d:sel.d,dash:1}],h:220,xt:8,pl:52,zero:false}); }
   return `<div class="sec">Скважины · свод по месяцам · среднесуточные показатели</div>${tiles}${say}
    <div class="card"><h3>${dayMode?'Динамика по дням · '+svMon(dm).toLowerCase():'Динамика по месяцам'}</h3><div class="seg blk" style="margin:8px 0 4px"><button data-svh="0" class="${S.hm!=='1'?'on':''}">Таблица</button><button data-svh="1" class="${S.hm==='1'?'on':''}">Цветная карта</button></div>${S.hm==='1'?hmCtl(hmLeg):''}<div class="seg blk" id="svT" style="margin:8px 0"><button data-svt="m" class="${!dayMode?'on':''}">По месяцам</button><button data-svt="d" class="${dayMode?'on':''}">По дням</button></div>
-   ${dayMode?`<div class="sub">Значения за каждые сутки выбранного месяца и среднее за месяц. Выходные подсвечены.</div><div class="sub" style="margin-top:8px">Месяц:</div><div class="chips" id="svDM">${Array.from({length:M},(_,i)=>i+1).map(m=>`<button class="cp ${m===dm?'on':''}" data-svdm="${m}">${svSh(m)}</button>`).join('')}</div>`:`<div class="sub">Каждый месяц — среднее за сутки. Декабрь — два столбца: среднее с начала месяца и значение за последние сутки. Отклонение считается к выбранному месяцу.</div>
+   ${dayMode?`<div class="sub">Значения за каждые сутки выбранного месяца и среднее за месяц. Выходные подсвечены.</div><div class="sub" style="margin-top:8px">Месяц:</div><div class="chips" id="svDM">${svML().filter(c=>c.kind==='m'||c.kind==='cur').map(c=>c.m).map(m=>`<button class="cp ${m===dm?'on':''}" data-svdm="${m}">${yl(m)}</button>`).join('')}</div>`:`<div class="sub">Каждый месяц — среднее за сутки. Текущий месяц — два столбца: среднее с начала месяца и значение за последние сутки. Отклонение считается к выбранному месяцу.</div>
    <div class="sub" style="margin-top:8px">Период:</div><div class="chips" id="svP">${pchips}</div><div class="svsel">с <select id="svA">${opt(rg[0])}</select> по <select id="svZ">${opt(rg[1])}</select></div>`}<div class="sub" style="margin-top:10px">Сравнивать отклонение с месяцем:</div><div class="chips" id="svB">${bchips}</div>
    <div class="tw svw"><table class="svt ${dayMode?'dd':''} ${S.hm==='1'?'hmx':''}"><thead><tr><th class="svf">Показатель</th>${th}${baseCol?`<th class="svd2">откл. среднего<small>${svGen(dayMode?dm:M)} к ${svSh(bs)}</small></th>`:''}</tr></thead><tbody>${body}</tbody></table></div>
    <div class="note">Нефть — парковая (сводка № 8), жидкость — без регенерации, простои и ПРС/ОПРС — листы «Доб.фонд» и «Простой доб. скв.». Обводнённость = (жидкость с регенерацией − нефть) / жидкость с регенерацией, как в вашей таблице. Для потерь отклонение считается как «было − стало»: минус — потери выросли. Бригады КПРС: январь–ноябрь из вашей таблицы, декабрь копится по ежедневным рапортам № 9 (на 21.12 было 21). Сен–дек 2025 (период «Всё») взяты из вашей таблицы; простой за 2025 год в ней считался иначе, поэтому не показан. Замер скважин (Qж, Qн, обводнённость, Ндин) — «Общий» из листа «Сводная таблица» Well Status, последние сутки — на дату файла Well Status.</div></div>
@@ -1653,7 +1656,7 @@ function vWellsSvod(){
 function svKeep(){ const y=scrollY; render(); scrollTo(0,y); }
 document.addEventListener('change',e=>{ const t=e.target; if(t.id==='svA'||t.id==='svZ'){ S.svp='c'; S.sva=+$('#svA').value; S.svz=+$('#svZ').value; svKeep(); } });
 document.addEventListener('click',e=>{ const hs=e.target.closest('[data-hs]'); if(hs){ S.hs=hs.dataset.hs; if(typeof svKeep==='function') svKeep(); document.querySelectorAll('.dyn').forEach(b=>{ const t=document.createElement('div'); t.innerHTML=dyHtml(b.dataset.dyid); b.replaceWith(t.firstElementChild); }); return; } const hh=e.target.closest('[data-svh]'); if(hh){ S.hm=hh.dataset.svh; svKeep(); return; } const pp=e.target.closest('[data-svp]'); if(pp){ S.svp=pp.dataset.svp; svKeep(); return; } const a=e.target.closest('[data-wq]'); if(a){ S.ws=a.dataset.wq; render(true); return; }
-  const b=e.target.closest('[data-svb]'); if(b){ S.svb=+b.dataset.svb; svKeep(); return; }
+  const b=e.target.closest('[data-svb]'); if(b){ S.svb=b.dataset.svb==='x'?null:+b.dataset.svb; svKeep(); return; }
   const k=e.target.closest('[data-svk]'); if(k){ S.svk=k.dataset.svk; svKeep(); return; }
   const m=e.target.closest('[data-svm]'); if(m){ S.svm=m.dataset.svm; svKeep(); return; }
   const t1=e.target.closest('[data-svt]'); if(t1){ S.svt=t1.dataset.svt; svKeep(); return; }
@@ -1895,12 +1898,15 @@ const hmCtl=leg=>`<div class="seg blk" style="margin:4px 0"><button data-hs="t" 
 const hmCl=(v,ref,dir)=>{ if(S.hs==='x') return ''; if(v==null||!ref||!dir||!(v>0)) return ''; if(dir===2){ const a=Math.abs(v/ref-1); return a<.05?'hg':a<.15?'hy':a<.3?'ho':'hr'; } const r=dir>0?v/ref:ref/v; return r>=.985?'hg':r>=.96?'hy':r>=.93?'ho':'hr'; };
 /* ---------- универсальная таблица «Динамика по месяцам / по дням» (участки, объекты) ---------- */
 const DYN={}; S.dy={};
+const dyYX=date=>{ const y=+date.slice(0,4); return y===D.meta.year?D:(PY[y]||null); };
+const dyPad=n=>String(n).padStart(2,'0');
+function dyYearDates(X,mons){ const Y=X.meta.year, out=[]; (mons||Array.from({length:X.meta.month},(_,i)=>i+1)).forEach(m=>{ const last=m===X.meta.month, n=last?Math.min(X.meta.day,new Date(Y,m,0).getDate()):new Date(Y,m,0).getDate(); for(let d=1;d<=n;d++) out.push(`${Y}-${dyPad(m)}-${dyPad(d)}`); }); return out; }
 const DY3=['янв','фев','мар','апр','май','июн','июл','авг','сен','окт','ноя','дек'], DYW=['вс','пн','вт','ср','чт','пт','сб'];
 const secIx=s=>s._ix||(s._ix=Object.fromEntries(s.d.map((d,i)=>[d,i])));
 const sGd=(s,k,date)=>{ const i=secIx(s)[date]; return i==null?null:sG(s,k,i); };
 function dyHtml(id){ const cfg=DYN[id]; if(!cfg) return ''; const st=S.dy[id]||(S.dy[id]={t:'m',p:'12',ind:cfg.ind?cfg.ind[0].k:'',dm:null,cmp:undefined});
-  const dates=cfg.dates, L=dates.length-1, ym=dates.map(d=>+d.slice(5,7)), idx={}; ym.forEach((m,i)=>(idx[m]=idx[m]||[]).push(i));
-  const months=Object.keys(idx).map(Number).sort((a,b)=>a-b), lastM=months[months.length-1], Y=+dates[0].slice(0,4);
+  const dates=cfg.dates, L=dates.length-1, Y=+dates[0].slice(0,4), ym=dates.map(d=>(+d.slice(0,4)-Y)*12+ +d.slice(5,7)), idx={}; ym.forEach((m,i)=>(idx[m]=idx[m]||[]).push(i));
+  const months=Object.keys(idx).map(Number).sort((a,b)=>a-b), lastM=months[months.length-1], span=lastM>12, lb=m=>DY3[(m-1)%12]+(span?' '+String(Y+Math.floor((m-1)/12)).slice(2):'');
   let rows=cfg.rows(st.ind); if(cfg.sum&&st.sm!=='0') rows=rows.filter(r=>r.tot); const dayMode=st.t==='d', dm=(st.dm&&idx[st.dm])?st.dm:lastM;
   const num=v=>v!=null&&isFinite(v);
   const avg=(r,m)=>{ const a=idx[m].map(i=>r.get(dates[i])).filter(v=>num(v)&&v!==0); return a.length?a.reduce((x,y)=>x+y,0)/a.length:null; };
@@ -1912,7 +1918,7 @@ function dyHtml(id){ const cfg=DYN[id]; if(!cfg) return ''; const st=S.dy[id]||(
   else { shown.forEach(m=>cols.push({k:'avg',m})); if(!full(lastM)) cols.push({k:'last'}); }
   const val=(r,c)=>c.k==='dd'?(()=>{ const v=r.get(dates[c.i]); return num(v)&&v!==0?v:null; })():c.k==='avg'?avg(r,c.m):(()=>{ const v=r.get(dates[L]); return num(v)&&v!==0?v:null; })();
   const wd=i=>{ const w=new Date(dates[i]+'T00:00:00').getDay(); return w; };
-  const th=cols.map(c=>c.k==='dd'?`<th class="${[0,6].includes(wd(c.i))?'svwe':''}">${+dates[c.i].slice(8)}<small>${DYW[wd(c.i)]}</small></th>`:c.k==='avg'?`<th>${DY3[c.m-1]}${c.m===lastM&&!full(lastM)?'<small>ср. с нач.</small>':'<small>ср./сут</small>'}</th>`:`<th class="svd">${+dates[L].slice(8)} ${DY3[lastM-1]}<small>за сутки</small></th>`).join('');
+  const th=cols.map(c=>c.k==='dd'?`<th class="${[0,6].includes(wd(c.i))?'svwe':''}">${+dates[c.i].slice(8)}<small>${DYW[wd(c.i)]}</small></th>`:c.k==='avg'?`<th>${lb(c.m)}${c.m===lastM&&!full(lastM)?'<small>ср. с нач.</small>':'<small>ср./сут</small>'}</th>`:`<th class="svd">${+dates[L].slice(8)} ${lb(lastM)}<small>за сутки</small></th>`).join('');
   const dcls=(v,d,dir)=>{ const r=Math.round(v*Math.pow(10,d))/Math.pow(10,d); return !dir||dir===2||r===0?'':((dir>0?r>0:r<0)?'good':'bad'); };
   const body=rows.map(r=>{ const d=r.d==null?0:r.d;
     const xs=cols.map(c=>val(r,c)), ref=st.h==='1'?hmMed(xs):null, rd=r.dir==null?1:r.dir;
@@ -1923,18 +1929,19 @@ function dyHtml(id){ const cfg=DYN[id]; if(!cfg) return ''; const st=S.dy[id]||(
   const ctrl=`<div class="seg blk" style="margin:8px 0 4px"><button data-dy="${id}|h|0" class="${st.h!=='1'?'on':''}">Таблица</button><button data-dy="${id}|h|1" class="${st.h==='1'?'on':''}">Цветная карта</button></div>${st.h==='1'?hmCtl(cfg.leg||hmLeg):''}<div class="seg blk" style="margin:8px 0"><button data-dy="${id}|t|m" class="${!dayMode?'on':''}">По месяцам</button><button data-dy="${id}|t|d" class="${dayMode?'on':''}">По дням</button></div>
    ${cfg.sum?`<div class="seg blk" style="margin:4px 0 8px"><button data-dy="${id}|sm|1" class="${st.sm!=='0'?'on':''}">Сводные строки</button><button data-dy="${id}|sm|0" class="${st.sm==='0'?'on':''}">Все строки</button></div>`:''}
    ${cfg.ind?`<div class="chips">${cfg.ind.map(x=>b('ind',x.k,x.t,st.ind)).join('')}</div>`:''}
-   ${dayMode?`<div class="sub" style="margin-top:8px">Месяц:</div><div class="chips">${months.map(m=>b('dm',m,DY3[m-1],dm)).join('')}</div>`
+   ${dayMode?`<div class="sub" style="margin-top:8px">Месяц:</div><div class="chips">${months.map(m=>b('dm',m,lb(m),dm)).join('')}</div>`
      :`<div class="sub" style="margin-top:8px">Период:</div><div class="chips">${[['3','3 мес.'],['6','6 мес.'],['9','9 мес.'],['12','12 мес.'],['all','Всё']].map(([v,t])=>b('p',v,t,st.p)).join('')}</div>`}
-   <div class="sub" style="margin-top:8px">Сравнивать отклонение с месяцем:</div><div class="chips">${months.filter(m=>m!==tgtM).map(m=>b('cmp',m,DY3[m-1],cmp)).join('')}${cmp!=null?`<button class="cp on" data-dy="${id}|cmp|x">Сбросить</button>`:''}</div>`;
-  return `<div class="dyn" data-dyid="${id}">${ctrl}<div class="tw svw"><table class="svt dy ${dayMode?'dd':''} ${st.h==='1'?'hmx':''}"><thead><tr><th class="svf">Показатель</th>${th}${cmp!=null?`<th class="svd2">откл.<small>${DY3[tgtM-1]} к ${DY3[cmp-1]}</small></th>`:''}</tr></thead><tbody>${body}</tbody></table></div></div>`; }
+   <div class="sub" style="margin-top:8px">Сравнивать отклонение с месяцем:</div><div class="chips">${months.filter(m=>m!==tgtM).map(m=>b('cmp',m,lb(m),cmp)).join('')}${cmp!=null?`<button class="cp on" data-dy="${id}|cmp|x">Сбросить</button>`:''}</div>`;
+  return `<div class="dyn" data-dyid="${id}">${ctrl}<div class="tw svw"><table class="svt dy ${dayMode?'dd':''} ${st.h==='1'?'hmx':''}"><thead><tr><th class="svf">Показатель</th>${th}${cmp!=null?`<th class="svd2">откл.<small>${lb(tgtM)} к ${lb(cmp)}</small></th>`:''}</tr></thead><tbody>${body}</tbody></table></div></div>`; }
 document.addEventListener('click',e=>{ const a=e.target.closest('[data-dy]'); if(!a) return; const [id,k,v]=a.dataset.dy.split('|'); const st=S.dy[id]; if(!st) return;
   st[k]=(k==='dm'||k==='cmp')&&v!=='x'?+v:v; if(k==='t'&&v==='d'&&!st.dm) st.dm=null; const box=a.closest('.dyn'); if(!box) return; const t=document.createElement('div'); t.innerHTML=dyHtml(id); box.replaceWith(t.firstElementChild); if(typeof enhanceTables==='function') try{ enhanceTables(document); }catch(_){} });
 const hmLeg='<div class="lg" style="margin:4px 0"><span><i style="background:var(--hg)"></i>≥98,5% медианы строки</span><span><i style="background:var(--hy)"></i>96–98,5%</span><span><i style="background:var(--ho)"></i>93–96%</span><span><i style="background:var(--hr)"></i>&lt;93%</span></div>';
-function dyChemCfg(){ const Y=D.meta.year||+D.meta.date.slice(0,4), dates=[], mm=Object.keys(D.chem||{}).map(Number).sort((a,b)=>a-b), last=mm[mm.length-1];
-  mm.forEach(m=>{ const n=m===last?Math.min(D.meta.day,new Date(Y,m,0).getDate()):new Date(Y,m,0).getDate(); for(let d=1;d<=n;d++) dates.push(`${Y}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`); });
-  const labs=[]; mm.forEach(m=>(D.chem[m]||[]).forEach(r=>{ if(!labs.includes(r.l)&&r.v.some(x=>x)) labs.push(r.l); }));
+function dyChemCfg(){ const dates=[], labs=[]; const one=X=>{ if(!X||!X.chem) return; const Y=X.meta.year, mm=Object.keys(X.chem).map(Number).sort((a,b)=>a-b), last=mm[mm.length-1];
+   mm.forEach(m=>{ const n=(X===D&&m===last)?Math.min(D.meta.day,new Date(Y,m,0).getDate()):new Date(Y,m,0).getDate(); for(let d=1;d<=n;d++) dates.push(`${Y}-${dyPad(m)}-${dyPad(d)}`); });
+   mm.forEach(m=>(X.chem[m]||[]).forEach(r=>{ if(!labs.includes(r.l)&&r.v.some(x=>x)) labs.push(r.l); })); };
+  one(PY[D.meta.year-1]); one(D);
   const un=l=>{ const x=l.match(/,\s*([^,]+)$/); return x?x[1].trim():''; };
-  DYN.chem={sum:1,leg:'<div class="lg" style="margin:4px 0"><span><i style="background:var(--hg)"></i>до 5% от обычного</span><span><i style="background:var(--hy)"></i>5–15%</span><span><i style="background:var(--ho)"></i>15–30%</span><span><i style="background:var(--hr)"></i>больше 30%</span></div>',dates,rows:()=>labs.map(l=>({name:l.replace(/,\s*[^,]+$/,''),tot:/Всего|общий расход|\(ЦППН\+ДНС\)\s*г\/т/i.test(l)?1:0,unit:un(l),d:l.includes('г/т')?1:0,dir:2,get:date=>{ const m=+date.slice(5,7), r=((D.chem||{})[m]||[]).find(x=>x.l===l); return r?at(r.v,+date.slice(8)-1):null; }}))}; }
+  DYN.chem={sum:1,leg:'<div class="lg" style="margin:4px 0"><span><i style="background:var(--hg)"></i>до 5% от обычного</span><span><i style="background:var(--hy)"></i>5–15%</span><span><i style="background:var(--ho)"></i>15–30%</span><span><i style="background:var(--hr)"></i>больше 30%</span></div>',dates,rows:()=>labs.map(l=>({name:l.replace(/,\s*[^,]+$/,''),tot:/Всего|общий расход|\(ЦППН\+ДНС\)\s*г\/т/i.test(l)?1:0,unit:un(l),d:l.includes('г/т')?1:0,dir:2,get:date=>{ const X=dyYX(date); if(!X) return null; const m=+date.slice(5,7), r=((X.chem||{})[m]||[]).find(x=>x.l===l); return r?at(r.v,+date.slice(8)-1):null; }}))}; }
 const SEC_ORDER=['coast','west','vvg','ptv2','north','ptv3','east'];
 const secSorted=a=>[...a].sort((x,y)=>{ const i=SEC_ORDER.indexOf(x.id), j=SEC_ORDER.indexOf(y.id); return (i<0?99:i)-(j<0?99:j); });
 function dySecCfg(){ const secs=SE.secs, master=secs.reduce((m,s)=>s.d.length>m.d.length?s:m,secs[0]).d;
@@ -1955,14 +1962,13 @@ function dyObjCfg(s){ const id='obj_'+s.id, RN=['','I','II','III','IV'];
 /* ======================= СКВАЖИНЫ → СВОДКА ПО УЧАСТКАМ / ПО ЦЕХАМ ======================= */
 function vWellsSec(){ const a=vSecDyn(), b=vSections(); return (a||b)?a+b:'<div class="card"><div class="sub">Нет данных «Сводки по участкам».</div></div>'; }
 const SHOPS=['ЦДН-1','ЦДН-2','ЦДН-3'];
-const shNR=(s,date)=>{ const a=(((D.liq||{})[+date.slice(5,7)]||{})[s]||{}).noreg, v=a&&a[+date.slice(8)-1]; return v>0?v:null; };
+const shNR=(s,date)=>{ if(!date) return null; const X=dyYX(date); if(!X) return null; const a=(((X.liq||{})[+date.slice(5,7)]||{})[s]||{}).noreg, v=a&&a[+date.slice(8)-1]; return v>0?v:null; };
 let SHX=null;
-const shWS=(s,j,date)=>{ if(!WS||!WS.daily||!WS.daily.shop||!WS.daily.shop[s]) return null; if(!SHX||SHX.src!==WS.daily){ SHX={src:WS.daily,ix:{}}; WS.daily.d.forEach((d,i)=>SHX.ix[d]=i); } const i=SHX.ix[date], r=i!=null?WS.daily.shop[s][i]:null, v=r?r[j]:null; return v>0?v:null; };
+const shWS=(s,j,date)=>{ if(!date||!WS||!WS.daily||!WS.daily.shop||!WS.daily.shop[s]) return null; if(!SHX||SHX.src!==WS.daily){ SHX={src:WS.daily,ix:{}}; WS.daily.d.forEach((d,i)=>SHX.ix[d]=i); } const i=SHX.ix[date], r=i!=null?WS.daily.shop[s][i]:null, v=r?r[j]:null; return v>0?v:null; };
 const shVal=(s,k,date)=>k==='nr'?shNR(s,date):shWS(s,k==='qz'?0:k==='qn'?1:2,date);
 function shTot(k,date){ if(k==='w'){ let a=0,b=0; for(const s of SHOPS){ const q=shVal(s,'qz',date), w=shVal(s,'w',date); if(q&&w!=null){ a+=q*w; b+=q; } } return b?a/b:null; }
   let t=0,c=0; for(const s of SHOPS){ const v=shVal(s,k,date); if(v!=null){ t+=v; c++; } } return c===SHOPS.length?t:null; }
-function dyShopCfg(){ const Y=D.meta.year, pd=n=>String(n).padStart(2,'0'), dates=[];
-  for(let m=1;m<=D.meta.month;m++){ const n=m===D.meta.month?D.meta.day:new Date(Y,m,0).getDate(); for(let d=1;d<=n;d++) dates.push(`${Y}-${pd(m)}-${pd(d)}`); }
+function dyShopCfg(){ const dates=[]; [D.meta.year-1].forEach(y=>{ if(PY[y]&&PY[y].liq) dyYearDates(PY[y],Object.keys(PY[y].liq).map(Number).sort((a,b)=>a-b)).forEach(d=>dates.push(d)); }); dyYearDates(D).forEach(d=>dates.push(d));
   const has=!!(WS&&WS.daily&&WS.daily.shop);
   const IND=[{k:'nr',t:'Qж без регенерации'}].concat(has?[{k:'qz',t:'Qж по замеру'},{k:'qn',t:'Qн по замеру'},{k:'w',t:'Обводнённость'}]:[]);
   const U={nr:['м³/сут',0],qz:['м³/сут',0],qn:['т/сут',1],w:['%',1]};
@@ -1971,10 +1977,11 @@ function dyShopCfg(){ const Y=D.meta.year, pd=n=>String(n).padStart(2,'0'), date
 function vShops(){ if(!WS){ if(!WSLOAD) loadWS(); return '<div class="card"><div class="sub">Загрузка данных по цехам…</div></div>'; }
   dyShopCfg(); const dates=DYN.shops.dates, L=dates[dates.length-1], P=dates[dates.length-2], has=!!(WS.daily&&WS.daily.shop);
   const dlt=(a,b)=>a!=null&&b!=null?a-b:null, cs=(d,dg,inv,u)=>d==null?'':chip(d,sgn(d,dg)+(u||''),inv);
-  const tile=s=>{ const g=(k,d)=>shVal(s,k,d), nr=g('nr',L), qz=g('qz',L), qn=g('qn',L), w=g('w',L), dn=dlt(nr,g('nr',P)), dq=dlt(qz,g('qz',P)), dh=dlt(qn,g('qn',P)), dw=dlt(w,g('w',P));
+  const lastW=(s,k)=>{ for(let j=dates.length-1;j>=Math.max(0,dates.length-8);j--){ const v=shVal(s,k,dates[j]); if(v!=null) return {v,d:dates[j],p:shVal(s,k,dates[j-1])}; } return {v:null}; };
+  const tile=s=>{ const g=(k,d)=>shVal(s,k,d), nr=g('nr',L), A=lastW(s,'qz'), B=lastW(s,'qn'), Cc=lastW(s,'w'), qz=A.v, qn=B.v, w=Cc.v, dn=dlt(nr,g('nr',P)), dq=dlt(qz,A.p), dh=dlt(qn,B.p), dw=dlt(w,Cc.p), old=A.d&&A.d!==L?` <small class="mut">на ${fdate(A.d)}</small>`:'';
     const kr=(l,v,c)=>`<div class="kr"><span>${l}</span><b class="num ${c||''}">${v}</b></div>`;
     return `<div class="kc"><div class="nm"><span>${s}</span></div><div class="big num">${fmt(nr,0)}<small>м³/сут</small></div><div class="pl">Qж без регенерации ${cs(dn,0,false,' к вчера')}</div>
-     <div class="krs">${has?kr('Qж по замеру',fmt(qz,0)+(dq!=null?' <small>'+sgn(dq,0)+'</small>':''))+kr('Qн по замеру',fmt(qn,1)+' т'+(dh!=null?' <small>'+sgn(dh,1)+'</small>':''))+kr('Обводнённость',fmt(w,1)+' %'+(dw!=null?' <small>'+sgn(dw,1)+' п.п.</small>':''),dw>0.05?'bad':''):''}</div></div>`; };
+     <div class="krs">${has?kr('Qж по замеру'+old,fmt(qz,0)+(dq!=null?' <small>'+sgn(dq,0)+'</small>':''))+kr('Qн по замеру',fmt(qn,1)+' т'+(dh!=null?' <small>'+sgn(dh,1)+'</small>':''))+kr('Обводнённость',fmt(w,1)+' %'+(dw!=null?' <small>'+sgn(dw,1)+' п.п.</small>':''),dw>0.05?'bad':''):''}</div></div>`; };
   const ch=SHOPS.map(s=>({s,d:dlt(shVal(s,'nr',L),shVal(s,'nr',P))})).filter(x=>x.d!=null).sort((a,b)=>a.d-b.d), fd=x=>x.d.toFixed?sgn(x.d,0):'';
   const who=ch.length?(ch[0].d<0?`Больше всего просела жидкость в <b>${ch[0].s}</b> (${sgn(ch[0].d,0)} м³/сут к вчера)`+(ch.length>1&&ch[1].d<0?`, затем ${ch[1].s} (${sgn(ch[1].d,0)})`:'')+'.':'По жидкости без регенерации падения к вчера нет ни в одном цехе.'):'';
   return `<div class="sec">По цехам <span class="pill">на ${fdate(L)}</span></div>
@@ -2349,8 +2356,9 @@ function uiSave(){ try{ localStorage.setItem(UIK,JSON.stringify(UI)); }catch(_){
 document.addEventListener('click',e=>{ const b=e.target.closest('[data-ui]'); if(b){ const [k,v]=b.dataset.ui.split('|'); UI[k]=v; uiSave(); uiApply(); return; }
   if(e.target.closest('#stBtn')){ $('#stP').classList.toggle('on'); uiApply(); return; } if(!e.target.closest('#stP')) $('#stP')&&$('#stP').classList.remove('on'); });
 uiApply();
+async function loadPY(){ const Y=D.meta.year; for(const y of [Y-1,Y-2]){ try{ const r=await fetch('data/archive/'+y+'.json?'+D.meta.date,{cache:'default'}); if(r.ok){ const j=await r.json(); if(j&&j.meta&&j.meta.year===y) PY[y]=j; } }catch(_){} } }
 async function boot(){
-  try{ let r,err; for(let k=0;k<3;k++){ try{ r=await fetch('data.json?'+Date.now(),{cache:'no-store'}); if(!r.ok) throw new Error('HTTP '+r.status); D=await r.json(); err=null; break; }catch(e){ err=e; await new Promise(z=>setTimeout(z,900*(k+1))); } } if(err) throw err; adaptUnits(); adaptGas(); adaptInj(); }catch(e){ document.body.innerHTML='<div class="empty" style="padding:40px 20px;text-align:center"><div style="font-size:17px;font-weight:700;margin-bottom:8px">Не удалось загрузить данные</div><div style="margin-bottom:16px;opacity:.7">Проверьте интернет и повторите. ('+String(e&&e.message||e).slice(0,80)+')</div><button class="cp on" style="padding:12px 24px" onclick="location.reload()">Повторить</button></div>'; return; }
+  try{ let r,err; for(let k=0;k<3;k++){ try{ r=await fetch('data.json?'+Date.now(),{cache:'no-store'}); if(!r.ok) throw new Error('HTTP '+r.status); D=await r.json(); err=null; break; }catch(e){ err=e; await new Promise(z=>setTimeout(z,900*(k+1))); } } if(err) throw err; adaptUnits(); adaptGas(); adaptInj(); await loadPY(); }catch(e){ document.body.innerHTML='<div class="empty" style="padding:40px 20px;text-align:center"><div style="font-size:17px;font-weight:700;margin-bottom:8px">Не удалось загрузить данные</div><div style="margin-bottom:16px;opacity:.7">Проверьте интернет и повторите. ('+String(e&&e.message||e).slice(0,80)+')</div><button class="cp on" style="padding:12px 24px" onclick="location.reload()">Повторить</button></div>'; return; }
   const dd=D.meta.day; S.day=dd;
   $('#cvDate').textContent=`Сводка за ${dd} ${MG[D.meta.month-1]} ${D.meta.year}`;
   $('#cvK').innerHTML=['oil','sd','steam'].map(k=>{const x=K(k,dd); return `<div class="cv-k"><i>${x.name}</i><b class="num">${fmt(x.dayFact)}</b><small>${x.unit}</small></div>`}).join('');

@@ -12,6 +12,7 @@
 Большие файлы приходят кусками name.xlsx.part001of002 - склеиваются здесь.
 Если какого-то файла нет - соответствующая часть данных остаётся прежней (из репозитория), в version.json пишется предупреждение.
 """
+import shutil
 import sys, os, re, json, glob, shutil, subprocess, tempfile, datetime as dt, collections
 import openpyxl
 
@@ -144,6 +145,22 @@ if 'f8' in best and 'f9' in best:
     plan = best['plan'][2] if 'plan' in best else '-'
     ok = run([sys.executable, '-I', os.path.join(TOOLS, 'build_data.py'), best['f8'][2], best['f9'][2], plan, os.path.join(ROOT, 'data.json.new')])
     if ok:
+        # архив года: при переходе на новый год (и в последние дни декабря) сохраняем data.json прошлого года,
+        # чтобы периоды «3/6/12 мес.» на сайте работали через границу года
+        try:
+            newj = json.load(open(os.path.join(ROOT, 'data.json.new'), encoding='utf-8'))
+            curp = os.path.join(ROOT, 'data.json')
+            oldj = json.load(open(curp, encoding='utf-8')) if os.path.exists(curp) else None
+            ad = os.path.join(ROOT, 'data', 'archive'); os.makedirs(ad, exist_ok=True)
+            if oldj and oldj['meta']['year'] < newj['meta']['year']:
+                ap = os.path.join(ad, '%d.json' % oldj['meta']['year'])
+                if not os.path.exists(ap):
+                    shutil.copyfile(curp, ap); log('  архив года %d сохранён' % oldj['meta']['year'])
+            if newj['meta']['month'] == 12 and newj['meta']['day'] >= 30:
+                shutil.copyfile(os.path.join(ROOT, 'data.json.new'), os.path.join(ad, '%d.json' % newj['meta']['year']))
+                log('  снимок года %d обновлён' % newj['meta']['year'])
+        except Exception as e:
+            warns.append('архив года: %s' % e)
         os.replace(os.path.join(ROOT, 'data.json.new'), os.path.join(ROOT, 'data.json'))
         src['f8'] = {'name': best['f8'][3], 'date': str(best['f8'][0])}
         src['f9'] = {'name': best['f9'][3], 'date': str(best['f9'][0])}
